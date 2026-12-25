@@ -291,6 +291,18 @@ def parse_json_events(payload: str) -> list[dict[str, Any]]:
     return events
 
 
+def collect_sections(events: Iterable[str]) -> list[dict[str, Any]]:
+    """Return every section snapshot seen in gateway events (for media)."""
+
+    out: list[dict[str, Any]] = []
+    for raw in events or []:
+        for evt in parse_json_events(raw):
+            sections = evt.get("sections") or (evt.get("response") or {}).get("sections")
+            if isinstance(sections, list):
+                out.extend(s for s in sections if isinstance(s, dict))
+    return out
+
+
 def collect_answer(response: dict[str, Any], events: Iterable[str]) -> tuple[str, list[str]]:
     """Fold gateway frames into (full text, deltas) like the web client."""
 

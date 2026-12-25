@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import sys
 from pathlib import Path
-from typing import Any
+from typing import Any, NoReturn
 
 import click
 
@@ -33,7 +33,7 @@ def _emit(as_json: bool, payload: dict[str, Any], human: str | None = None) -> N
         click.echo(human)
 
 
-def _die(as_json: bool, message: str, code: int, kind: str) -> None:
+def _die(as_json: bool, message: str, code: int, kind: str) -> NoReturn:
     if as_json:
         click.echo(
             json.dumps({"ok": False, "error": kind, "message": message}, ensure_ascii=False)
@@ -178,6 +178,7 @@ def chat() -> None:
 @click.option("--new", "new_conversation", is_flag=True, help="Force a fresh conversation.")
 @click.option("--timeout", default=60, show_default=True)
 @click.option("--ws-timeout", default=180, show_default=True)
+@click.option("--save-media", type=click.Path(), default=None, help="Download images/videos and write code artifacts here.")
 @click.pass_context
 def chat_send(
     ctx: click.Context,
@@ -187,6 +188,7 @@ def chat_send(
     new_conversation: bool,
     timeout: int,
     ws_timeout: int,
+    save_media: str | None,
 ) -> None:
     """Ask Meta AI a question and print the answer."""
 
@@ -209,11 +211,25 @@ def chat_send(
         _fail_backend(as_json, exc)
 
     save_state(state, ctx.obj["state_dir"])
+    saved = None
+    if save_media:
+        saved = _save_media(summary.get("media") or {}, save_media)
+        summary = {**summary, "saved": saved}
     payload = {"ok": True, **summary}
     if as_json:
         _emit(True, payload)
     else:
         click.echo(summary["content"])
+        media = summary.get("media") or {}
+        for image in media.get("images") or []:
+            click.echo(f"image: {image['url']}")
+        for video in media.get("videos") or []:
+            click.echo(f"video: {video['url']}")
+        for artifact in media.get("artifacts") or []:
+            click.echo(f"artifact: {artifact['language']} ({artifact.get('id')})")
+        if saved:
+            for path in saved:
+                click.echo(f"saved: {path}")
         click.echo(
             f"\n[conversation {summary['conversation_id']} · {summary['model']} · "
             f"{summary['elapsed_ms']} ms]",
@@ -456,6 +472,102 @@ def conversations_delete(ctx: click.Context, conversation_id: str) -> None:
         {"ok": True, "deleted": existed, "id": conversation_id},
         f"Deleted {conversation_id}" if existed else f"No such conversation: {conversation_id}",
     )
+
+
+# ── media & artifacts ────────────────────────────────────────────────────────
+
+
+def _save_media(media: dict[str, Any], out_dir: str) -> list[str]:
+    """Download images/videos and materialize code artifacts into out_dir."""
+
+    from pathlib import Path
+    from urllib.parse import urlparse
+
+    import requests
+
+    out = Path(out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    saved: list[str] = []
+    for index, image in enumerate(media.get("images") or [], 1):
+        suffix = Path(urlparse(image["url"]).path).suffix or ".jpg"
+        dest = out / f"image_{index}{suffix}"
+        try:
+            response = requests.get(image["url"], timeout=60)
+            response.raise_for_status()
+            dest.write_bytes(response.content)
+            saved.append(str(dest))
+        except Exception:  # noqa: BLE001
+            continue
+    for index, video in enumerate(media.get("videos") or [], 1):
+        suffix = Path(urlparse(video["url"]).path).suffix or ".mp4"
+        dest = out / f"video_{index}{suffix}"
+        try:
+            response = requests.get(video["url"], timeout=120)
+            response.raise_for_status()
+            dest.write_bytes(response.content)
+            saved.append(str(dest))
+        except Exception:  # noqa: BLE001
+            continue
+    for index, artifact in enumerate(media.get("artifacts") or [], 1):
+        ext = artifact.get("extension") or "txt"
+        dest = out / f"artifact_{index}.{ext}"
+        dest.write_text(artifact.get("source_code") or "", encoding="utf-8")
+        saved.append(str(dest))
+    return saved
+
+
+@cli.group()
+def media() -> None:
+    """Inspect or download images, videos and code artifacts from a chat."""
+
+
+@media.command("list")
+@click.argument("conversation_id")
+@click.pass_context
+def media_list(ctx: click.Context, conversation_id: str) -> None:
+    as_json = ctx.obj["json"]
+    state = load_state(ctx.obj["state_dir"])
+    try:
+        found = _remote_client(state).conversation_media(conversation_id)
+    except Exception as exc:  # noqa: BLE001
+        _fail_backend(as_json, exc)
+    payload = {"ok": True, "conversation_id": conversation_id, **found}
+    if as_json:
+        _emit(True, payload)
+    else:
+        click.echo(f"images: {len(found.get('images', []))}")
+        for image in found.get("images", []):
+            click.echo(f"  {image['name'] or ''} {image['url']}")
+        click.echo(f"videos: {len(found.get('videos', []))}")
+        for video in found.get("videos", []):
+            click.echo(f"  {video['url']}")
+        click.echo(f"artifacts: {len(found.get('artifacts', []))}")
+        for art in found.get("artifacts", []):
+            click.echo(f"  {art['language']} {art['id']} ({len(art['source_code'])} chars)")
+        for item in found.get("files", []):
+            click.echo(f"file: {item['name']} -> {item['container_path']}")
+
+
+@media.command("save")
+@click.argument("conversation_id")
+@click.option("--out", "out_dir", required=True, help="Directory for downloaded files.")
+@click.pass_context
+def media_save(ctx: click.Context, conversation_id: str, out_dir: str) -> None:
+    as_json = ctx.obj["json"]
+    state = load_state(ctx.obj["state_dir"])
+    try:
+        found = _remote_client(state).conversation_media(conversation_id)
+    except Exception as exc:  # noqa: BLE001
+        _fail_backend(as_json, exc)
+    saved = _save_media(found, out_dir)
+    payload = {"ok": True, "conversation_id": conversation_id, "saved": saved, **found}
+    if as_json:
+        _emit(True, payload)
+    else:
+        for path in saved:
+            click.echo(path)
+        if not saved:
+            click.echo("Nothing to download.")
 
 
 # ── doctor ───────────────────────────────────────────────────────────────────

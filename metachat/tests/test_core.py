@@ -287,3 +287,89 @@ def test_router_history_key_normalizes_tool_arguments():
     assert service._history_key("muse-spark", as_string, None) == service._history_key(
         "muse-spark", as_object, None
     )
+
+
+# ── media / artifact extraction ──────────────────────────────────────────────
+
+
+def test_extract_images_videos_and_code_artifacts():
+    from metachat.core.media import extract_from_sections
+
+    sections = [
+        {
+            "view_model": {
+                "primitive": {
+                    "__typename": "GenAIImagePrimitive",
+                    "source": {"source_display_name": "gallery/a.webp"},
+                    "full_image": {"url": "https://cdn.example/a.webp", "width": 10, "height": 20},
+                }
+            }
+        },
+        {
+            "view_model": {
+                "primitive": {
+                    "__typename": "GenAICodeUXPrimitive",
+                    "language": "tsx",
+                    "source_code": "export const A = 1;",
+                }
+            }
+        },
+        {
+            "view_model": {
+                "primitive": {
+                    "__typename": "GenAIVideoPrimitive",
+                    "video": {"url": "https://cdn.example/v.mp4"},
+                }
+            }
+        },
+    ]
+    media = extract_from_sections(sections)
+    assert media["images"][0]["url"] == "https://cdn.example/a.webp"
+    assert media["videos"][0]["url"] == "https://cdn.example/v.mp4"
+    assert media["artifacts"][0]["language"] == "tsx"
+    assert media["artifacts"][0]["extension"] == "tsx"
+    assert media["artifacts"][0]["source_code"] == "export const A = 1;"
+
+
+def test_extract_conversation_dedupes_and_finds_container_links():
+    from metachat.core.media import extract_from_conversation
+
+    conv = {
+        "messages": {
+            "edges": [
+                {
+                    "node": {
+                        "content": "[Ball](container:///mnt/data/ball.html)\nhello",
+                        "contentRenderer": {
+                            "unified_response": {
+                                "sections": [
+                                    {
+                                        "view_model": {
+                                            "primitive": {
+                                                "__typename": "GenAICodeUXPrimitive",
+                                                "language": "css",
+                                                "source_code": "body { color: red }",
+                                            }
+                                        }
+                                    },
+                                    {
+                                        "view_model": {
+                                            "primitive": {
+                                                "__typename": "GenAICodeUXPrimitive",
+                                                "language": "css",
+                                                "source_code": "body { color: red }",
+                                            }
+                                        }
+                                    },
+                                ]
+                            }
+                        },
+                    }
+                }
+            ]
+        }
+    }
+    media = extract_from_conversation(conv)
+    assert len(media["artifacts"]) == 1
+    assert media["files"][0]["name"] == "Ball"
+    assert media["files"][0]["container_path"] == "/mnt/data/ball.html"

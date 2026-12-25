@@ -69,6 +69,7 @@ def send_message(
         "deltas": result.deltas,
         "request_id": result.request_id,
         "elapsed_ms": result.elapsed_ms,
+        "media": result.media,
         "title": conv.get("title"),
         "is_new_conversation": is_new,
     }

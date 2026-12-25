@@ -12,13 +12,14 @@ import re
 import time
 import urllib.parse
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 import requests
 import websockets
 
-from .frames import build_intro_frame, build_prompt_frame, collect_answer
+from .frames import build_intro_frame, build_prompt_frame, collect_answer, collect_sections
+from ..core.media import extract_from_sections
 from .templates import META_WS_CHAT_TEMPLATE_B64, META_WS_HOME_TEMPLATE_B64
 
 META_HOST = "https://www.meta.ai"
@@ -72,6 +73,7 @@ class ChatResult:
     request_id: str
     branch_path: str
     elapsed_ms: int
+    media: dict = field(default_factory=dict)
 
 
 class MetaAiClient:
@@ -221,6 +223,33 @@ class MetaAiClient:
             )
         return messages
 
+    def raw_conversation(self, conversation_id: str) -> dict[str, Any]:
+        payload = self.graphql(
+            DOC_MESSAGE_LIST, {"conversationId": conversation_id}, "Messages"
+        )
+        conv = (payload.get("data") or {}).get("conversation")
+        if not conv:
+            raise TransportError(
+                "Meta AI returned no conversation — check the id and that the cookie owns it."
+            )
+        return conv
+
+    def conversation_media(self, conversation_id: str) -> dict[str, Any]:
+        from ..core.media import extract_from_conversation
+
+        return extract_from_conversation(self.raw_conversation(conversation_id))
+
+    def download(self, url: str, dest: str) -> int:
+        response = self.http.get(url, timeout=self.timeout, stream=True)
+        response.raise_for_status()
+        size = 0
+        with open(dest, "wb") as handle:
+            for chunk in response.iter_content(65536):
+                if chunk:
+                    handle.write(chunk)
+                    size += len(chunk)
+        return size
+
     # ── WebSocket ───────────────────────────────────────────────────────────
 
     def _ws_url(self, access_token: str, request_id: str) -> str:
@@ -240,7 +269,7 @@ class MetaAiClient:
 
     async def _ws_chat(
         self, prompt: str, conversation_id: str, access_token: str, template_b64: str
-    ) -> tuple[str, list[str], str]:
+    ) -> tuple[str, list[str], str, dict[str, Any]]:
         request_id = str(uuid.uuid4())
         url = self._ws_url(access_token, request_id)
         headers = {
@@ -324,7 +353,7 @@ class MetaAiClient:
                         f"Meta AI gateway rejected the access token "
                         f"(close {close_code} {close_reason}). Refresh the ecto_1_sess cookie."
                     )
-                return content, deltas, request_id
+                return content, deltas, request_id, extract_from_sections(collect_sections(events))
         except websockets.InvalidStatus as exc:
             status = getattr(getattr(exc, "response", None), "status_code", None)
             if status in (401, 403):
@@ -357,7 +386,7 @@ class MetaAiClient:
         template = (
             META_WS_HOME_TEMPLATE_B64 if is_new_conversation else META_WS_CHAT_TEMPLATE_B64
         )
-        content, deltas, request_id = asyncio.run(
+        content, deltas, request_id, media = asyncio.run(
             self._ws_chat(prompt, conversation_id, access_token, template)
         )
         if not content and not deltas:
@@ -371,6 +400,7 @@ class MetaAiClient:
             request_id=request_id,
             branch_path="0",
             elapsed_ms=int((time.time() - started) * 1000),
+            media=media,
         )
 
 

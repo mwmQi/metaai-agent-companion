@@ -359,12 +359,22 @@ class RouterService:
             model_mode=info["mode"],
         )
         tool_calls = parse_tool_calls(result.content) if tools else None
+        media = result.media or {}
         if tool_calls:
             content = None
             finish_reason = "tool_calls"
         else:
             content = result.content
             finish_reason = "stop"
+            refs = []
+            for image in media.get("images") or []:
+                refs.append(f"image: {image['url']}")
+            for video in media.get("videos") or []:
+                refs.append(f"video: {video['url']}")
+            for art in media.get("artifacts") or []:
+                refs.append(f"artifact: {art['language']} ({len(art['source_code'])} chars)")
+            if refs:
+                content += "\n\n[Generated media]\n" + "\n".join(refs)
 
         # Remember which conversation owns the history up to this reply so the
         # next agent step (tool result or follow-up user turn) continues it.
@@ -399,6 +409,7 @@ class RouterService:
             "prompt_chars": len(prompt),
             "conversation_id": conversation_id,
             "continued": not is_new,
+            "media": media,
         }
 
 
@@ -586,6 +597,7 @@ class RouterHandler(BaseHTTPRequestHandler):
                 "completion_tokens": completion_tokens,
                 "total_tokens": prompt_tokens + completion_tokens,
             },
+            "metachat_media": result.get("media") or {},
         }
 
     def _send_stream(self, payload: dict[str, Any]) -> None:
