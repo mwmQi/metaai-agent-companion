@@ -1,0 +1,289 @@
+"""Unit tests for the offline Meta AI protocol + state layers."""
+
+from __future__ import annotations
+
+import base64
+import json
+import os
+import sys
+
+import pytest
+
+from metachat.core import conversation as conv
+from metachat.core import store as sess
+from metachat.transport import frames
+from metachat.transport.templates import (
+    META_WS_CHAT_TEMPLATE_B64,
+    META_WS_HOME_TEMPLATE_B64,
+)
+
+
+# ── identifiers ──────────────────────────────────────────────────────────────
+
+
+def test_conversation_id_shape_and_roundtrip():
+    cid = conv.generate_conversation_id(now_ms=1_760_000_000_000)
+    assert cid.startswith("c.")
+    assert len(cid) == 21
+    # base62 round-trip preserves the packed value
+    packed = conv.decode_base62(cid[2:])
+    assert conv.encode_base62(packed, 19) == cid[2:]
+    # high bits carry the millisecond timestamp
+    assert packed >> 64 == (1_760_000_000_000 & ((1 << 44) - 1))
+
+
+def test_conversation_ids_are_unique():
+    ids = {conv.generate_conversation_id() for _ in range(50)}
+    assert len(ids) == 50
+
+
+def test_event_id_requires_c_prefix():
+    assert conv.generate_event_id("not-a-conv") is None
+    event = conv.generate_event_id(conv.generate_conversation_id())
+    assert event and event.startswith("e.") and len(event) == 27
+
+
+def test_numeric_message_id_is_numeric_and_unique():
+    a = conv.generate_numeric_message_id(1_760_000_000_000)
+    b = conv.generate_numeric_message_id(1_760_000_000_000)
+    assert str(a).isdigit() and len(str(a)) >= 16
+    assert a != b
+
+
+def test_resolve_model():
+    assert conv.resolve_model(None)[0] == conv.DEFAULT_MODEL
+    name, info = conv.resolve_model("muse-spark-thinking")
+    assert name == "muse-spark-thinking" and info["mode"] == "think_hard"
+    with pytest.raises(ValueError):
+        conv.resolve_model("gpt-4")
+
+
+# ── protobuf + frames ────────────────────────────────────────────────────────
+
+
+def test_varint_roundtrip():
+    for value in (0, 1, 127, 128, 300, 2**31, 2**40):
+        encoded = frames.encode_varint(value)
+        decoded, offset = frames.decode_varint(encoded, 0)
+        assert decoded == value and offset == len(encoded)
+
+
+def test_proto_fields_roundtrip():
+    original = frames.parse_proto_fields(base64.b64decode(META_WS_HOME_TEMPLATE_B64))
+    again = frames.parse_proto_fields(frames.serialize_proto_fields(original))
+    assert [(f["number"], f["wire"]) for f in original] == [
+        (f["number"], f["wire"]) for f in again
+    ]
+
+
+def test_build_intro_frame():
+    frame = frames.build_intro_frame("c.abc")
+    assert frame[0] == frames.INTRO_FRAME_TYPE
+    length = frame[3] | (frame[4] << 8) | (frame[5] << 16)
+    assert length == len(frame) - 6
+    payload = json.loads(frame[6:])
+    assert payload["x-dgw-app-x-ecto-conversation-id"] == "c.abc"
+
+
+@pytest.mark.parametrize("template", [META_WS_HOME_TEMPLATE_B64, META_WS_CHAT_TEMPLATE_B64])
+def test_build_prompt_frame_patches_prompt_and_ids(template):
+    cid = conv.generate_conversation_id()
+    frame = frames.build_prompt_frame(
+        "hello meta",
+        cid,
+        template,
+        request_id="req-123",
+        user_message_id="msg-456",
+        submitted_ms=1_760_000_000_000,
+    )
+    assert frame[0] == frames.PROMPT_FRAME_TYPE
+    assert frame[7] == frames.PROMPT_FRAME_FLAG
+    length = frame[3] | (frame[4] << 8) | (frame[5] << 16)
+    assert length == len(frame) - 6
+
+    envelope = json.loads(frame[8:].decode())
+    assert envelope["req-id"] == "req-123"
+    inner = base64.b64decode(envelope["payload"])
+    assert b"hello meta" in inner
+    assert cid.encode() in inner
+    assert b"msg-456" in inner
+
+    # The nested prompt field must hold exactly the prompt bytes.
+    fields = frames.parse_proto_fields(inner)
+    field2 = next(f for f in fields if f["number"] == 2)
+    nested = frames.parse_proto_fields(field2["value"])
+    prompt_field = next(f for f in nested if f["number"] == 2)
+    assert prompt_field["value"] == b"hello meta"
+
+
+def test_build_prompt_frame_reflects_prompt_length():
+    cid = conv.generate_conversation_id()
+    short = frames.build_prompt_frame("hi", cid, META_WS_HOME_TEMPLATE_B64)
+    long = frames.build_prompt_frame("hi" * 200, cid, META_WS_HOME_TEMPLATE_B64)
+    assert len(long) > len(short)
+
+
+def test_parse_json_events_handles_multiple_objects():
+    payload = 'junk{"type":"patch","operations":[]}gap{"sections":[{"view_model":{}}]}'
+    events = frames.parse_json_events(payload)
+    assert len(events) == 2 and events[0]["type"] == "patch"
+
+
+def test_collect_answer_full_then_patch():
+    events = [
+        json.dumps({"type": "full", "sections": [{"view_model": {"primitive": {"text": "Hel"}}}]}),
+        json.dumps(
+            {
+                "type": "patch",
+                "operations": [
+                    {"op": "delta", "path": "/sections/0/view_model/primitive/text", "value": "lo"}
+                ],
+            }
+        ),
+    ]
+    content, deltas = frames.collect_answer({}, events)
+    assert content == "Hello"
+    assert "".join(deltas) == "Hello"
+
+
+def test_collect_answer_final_snapshot_replaces_partial():
+    events = [
+        json.dumps({"type": "full", "sections": [{"view_model": {"primitive": {"text": "Hi"}}}]}),
+        json.dumps({"sections": [{"view_model": {"primitive": {"text": "Hi there"}}}]}),
+    ]
+    content, deltas = frames.collect_answer({}, events)
+    assert content == "Hi there"
+
+
+# ── state helpers ────────────────────────────────────────────────────────────
+
+
+def test_normalize_cookie_variants():
+    assert sess.normalize_cookie("abc123") == "ecto_1_sess=abc123"
+    assert sess.normalize_cookie("ecto_1_sess=abc; foo=bar") == "ecto_1_sess=abc; foo=bar"
+    assert sess.normalize_cookie("Cookie: ecto_1_sess=abc") == "ecto_1_sess=abc"
+    assert sess.normalize_cookie("  ") is None
+    assert sess.normalize_cookie(None) is None
+
+
+def test_mask_secret():
+    assert sess.mask_secret(None) == "(none)"
+    masked = sess.mask_secret("ecto_1_sess=supersecretvalue")
+    assert masked.startswith("ecto_1") and "supersecret" not in masked
+
+
+def test_state_roundtrip_with_lock(tmp_path):
+    state = sess.load_state(tmp_path)
+    state["cookie"] = "ecto_1_sess=abc"
+    state["conversations"]["c.1"] = {"id": "c.1", "messages": []}
+    path = sess.save_state(state, tmp_path)
+    assert path.exists()
+    reloaded = sess.load_state(tmp_path)
+    assert reloaded["cookie"] == "ecto_1_sess=abc"
+    assert "c.1" in reloaded["conversations"]
+    assert oct(os.stat(path).st_mode)[-3:] == "600"
+
+
+def test_record_exchange_appends_turns():
+    state = sess.load_state("/nonexistent-dir-for-unit-test")
+    conv = sess.record_exchange(state, "c.xyz", "hello", "hi there", "muse-spark")
+    assert conv["title"] == "hello"
+    assert [m["role"] for m in conv["messages"]] == ["user", "assistant"]
+    sess.record_exchange(state, "c.xyz", "next", "answer", "muse-spark")
+    assert len(state["conversations"]["c.xyz"]["messages"]) == 4
+
+
+# ── OpenAI-compatible router translations ────────────────────────────────────
+
+
+def test_build_prompt_folds_roles_and_tools():
+    from metachat import router
+
+    messages = [
+        {"role": "system", "content": "You are a coding agent."},
+        {"role": "user", "content": "list files"},
+        {
+            "role": "assistant",
+            "content": None,
+            "tool_calls": [
+                {
+                    "id": "c1",
+                    "type": "function",
+                    "function": {"name": "bash", "arguments": "{\"command\": \"ls\"}"},
+                }
+            ],
+        },
+        {"role": "tool", "name": "bash", "content": "a.txt\nb.txt"},
+    ]
+    tools = [
+        {
+            "type": "function",
+            "function": {
+                "name": "bash",
+                "description": "Run a shell command",
+                "parameters": {"type": "object", "properties": {"command": {"type": "string"}}},
+            },
+        }
+    ]
+    prompt = router.build_prompt(messages, tools)
+    assert "You are a coding agent." in prompt
+    assert "User: list files" in prompt
+    assert "Assistant called tools" in prompt
+    assert "Tool result (bash)" in prompt
+    assert '"name": "bash"' in prompt
+
+
+def test_parse_tool_calls_plain_json_and_fenced():
+    from metachat import router
+
+    calls = router.parse_tool_calls('{"tool_calls":[{"name":"bash","arguments":{"command":"ls"}}]}')
+    assert calls and calls[0]["function"]["name"] == "bash"
+    assert json.loads(calls[0]["function"]["arguments"]) == {"command": "ls"}
+
+    fenced = router.parse_tool_calls(
+        'Here you go:\n```json\n{"tool_calls":[{"name":"read","arguments":{"path":"a.txt"}}]}\n```'
+    )
+    assert fenced and fenced[0]["function"]["name"] == "read"
+
+
+def test_parse_tool_calls_returns_none_for_prose():
+    from metachat import router
+
+    assert router.parse_tool_calls("There are two files: a.txt and b.txt") is None
+    assert router.parse_tool_calls('{"answer": 42}') is None
+
+
+def test_router_model_aliases():
+    from metachat import router
+
+    assert router._normalize_model("metaai/muse-spark-thinking") == "muse-spark-thinking"
+    assert router._normalize_model("muse-spark") == "muse-spark"
+    assert router._normalize_model("something-unknown") == "muse-spark"
+
+
+def test_router_history_key_normalizes_tool_arguments():
+    from metachat import router
+
+    service = router.RouterService(cookie="ecto_1_sess=test", state_dir=None)
+    base = [{"role": "system", "content": "sys"}, {"role": "user", "content": "ls"}]
+    as_string = base + [
+        {
+            "role": "assistant",
+            "content": None,
+            "tool_calls": [
+                {"type": "function", "function": {"name": "bash", "arguments": '{"command": "ls"}'}}
+            ],
+        }
+    ]
+    as_object = base + [
+        {
+            "role": "assistant",
+            "content": None,
+            "tool_calls": [
+                {"type": "function", "function": {"name": "bash", "arguments": {"command": "ls"}}}
+            ],
+        }
+    ]
+    assert service._history_key("muse-spark", as_string, None) == service._history_key(
+        "muse-spark", as_object, None
+    )
