@@ -39,6 +39,9 @@ metaaichat chat send "Explain the Ecto gateway in two lines"
 metaaichat --json chat send "hello"
 metaaichat chat send "prove it" --model muse-spark-thinking
 metaaichat chat send "and step two?" --conversation c.XXXXXXXXXXXXXXX
+metaaichat chat send "What does this file say?" --file notes.txt
+metaaichat chat send "Describe this photo" --file photo.jpg --file more.png
+metaaichat --json chat send "Describe this video" --file clip.mp4
 metaaichat                                  # REPL
 metaaichat models list
 metaaichat conversations list               # local
@@ -117,4 +120,7 @@ META_AI_LIVE=1 META_AI_COOKIE='ecto_1_sess=...' \
 - Meta AI refuses some hosting/VPN regions; errors are reported verbatim.
 - Cookies and access tokens are credentials — never commit `session.json`.
 - Text chat only: image/video generation and Meta AI app tools are not exposed.
+- Attachments: photos, videos and files upload to Meta's upload service and are sent
+  as prompt attachments; generate media with a normal prompt and download with
+  `media save`.
 - `docs/PROTOCOL.md` documents the meta.ai GraphQL + WebSocket protocol.

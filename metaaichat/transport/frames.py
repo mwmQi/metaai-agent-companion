@@ -140,6 +140,39 @@ def build_intro_frame(conversation_id: str) -> bytes:
     return bytes(header) + payload
 
 
+def build_attachment(
+    media_id: int | str,
+    mime_type: str,
+    filename: str,
+    *,
+    attachment_type: int = 2,
+    fbtype: int = 2,
+    location: int = 0,
+) -> bytes:
+    """Build the prompt.attachments[] submessage for an uploaded file."""
+
+    try:
+        fbid = int(media_id)
+    except (TypeError, ValueError):
+        fbid = 0
+    ident = serialize_proto_fields(
+        [
+            {"number": 1, "wire": 0, "value": fbid},
+            {"number": 2, "wire": 0, "value": fbtype},
+        ]
+    )
+    return serialize_proto_fields(
+        [
+            {"number": 1, "wire": 2, "value": ident},
+            {"number": 2, "wire": 0, "value": attachment_type},
+            {"number": 3, "wire": 2, "value": b""},
+            {"number": 5, "wire": 0, "value": location},
+            {"number": 6, "wire": 2, "value": mime_type.encode()},
+            {"number": 7, "wire": 2, "value": filename.encode()},
+        ]
+    )
+
+
 def build_prompt_frame(
     prompt: str,
     conversation_id: str,
@@ -150,6 +183,7 @@ def build_prompt_frame(
     submitted_ms: int | None = None,
     unique_message_id: int | None = None,
     message_seq: int = 0,
+    attachments: list[bytes] | None = None,
 ) -> bytes:
     """Patch a captured prompt template and wrap it in a DGW frame."""
 
@@ -234,6 +268,14 @@ def build_prompt_frame(
         f["value"] = serialize_proto_fields(nested)
 
     _traverse(fields, [1, 10], patch_conv_second)
+
+    if attachments:
+        prompt_field = _field(fields, 2)
+        if prompt_field is not None and isinstance(prompt_field["value"], (bytes, bytearray)):
+            nested = parse_proto_fields(bytes(prompt_field["value"]))
+            for blob in attachments:
+                nested.append({"number": 3, "wire": 2, "value": blob})
+            prompt_field["value"] = serialize_proto_fields(nested)
 
     payload_b64 = base64.b64encode(serialize_proto_fields(fields)).decode()
     inner = json.dumps(

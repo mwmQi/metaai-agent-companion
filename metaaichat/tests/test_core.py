@@ -373,3 +373,25 @@ def test_extract_conversation_dedupes_and_finds_container_links():
     assert len(media["artifacts"]) == 1
     assert media["files"][0]["name"] == "Ball"
     assert media["files"][0]["container_path"] == "/mnt/data/ball.html"
+
+
+def test_build_prompt_frame_includes_attachment():
+    from metaaichat.transport.frames import build_attachment
+
+    cid = conv.generate_conversation_id()
+    blob = build_attachment("1783245286099358", "text/plain", "note.txt")
+    frame = frames.build_prompt_frame(
+        "read this", cid, META_WS_HOME_TEMPLATE_B64, attachments=[blob], request_id="r1"
+    )
+    envelope = json.loads(frame[8:].decode())
+    inner = base64.b64decode(envelope["payload"])
+    top = frames.parse_proto_fields(inner)
+    prompt = next(f for f in top if f["number"] == 2)["value"]
+    nested = frames.parse_proto_fields(prompt)
+    attachments = [f for f in nested if f["number"] == 3]
+    assert len(attachments) == 1
+    fields = {f["number"]: f["value"] for f in frames.parse_proto_fields(attachments[0]["value"])}
+    assert fields[6] == b"text/plain"
+    assert fields[7] == b"note.txt"
+    ident = frames.parse_proto_fields(fields[1])
+    assert ident[0]["value"] == 1783245286099358

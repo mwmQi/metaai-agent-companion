@@ -172,7 +172,8 @@ def chat() -> None:
 
 
 @chat.command("send")
-@click.argument("prompt", nargs=-1, required=True)
+@click.argument("prompt", nargs=-1, required=False)
+@click.option("--file", "files", multiple=True, type=click.Path(exists=True), help="Attach a photo, video or file (repeatable).")
 @click.option("--model", default=None, help="muse-spark | muse-spark-thinking.")
 @click.option("--conversation", "conversation_id", default=None, help="Continue a conversation id.")
 @click.option("--new", "new_conversation", is_flag=True, help="Force a fresh conversation.")
@@ -183,6 +184,7 @@ def chat() -> None:
 def chat_send(
     ctx: click.Context,
     prompt: tuple[str, ...],
+    files: tuple[str, ...],
     model: str | None,
     conversation_id: str | None,
     new_conversation: bool,
@@ -194,6 +196,8 @@ def chat_send(
 
     as_json = ctx.obj["json"]
     text = " ".join(prompt).strip()
+    if not text and not files:
+        _die(as_json, "Provide a prompt or --file", EXIT_USAGE, "usage")
     state = load_state(ctx.obj["state_dir"])
     try:
         summary, _ = send_message(
@@ -202,6 +206,7 @@ def chat_send(
             model=model,
             conversation_id=conversation_id,
             new_conversation=new_conversation,
+            files=list(files),
             timeout=timeout,
             ws_timeout=ws_timeout,
         )

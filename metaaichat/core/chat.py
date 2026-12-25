@@ -28,6 +28,7 @@ def send_message(
     model: str | None = None,
     conversation_id: str | None = None,
     new_conversation: bool = False,
+    files: list[str] | None = None,
     timeout: int = 60,
     ws_timeout: int = 180,
 ) -> tuple[dict[str, Any], ChatResult]:
@@ -46,11 +47,16 @@ def send_message(
     else:
         is_new = conversation_id not in state["conversations"]
 
+    uploaded = []
+    for path in files or []:
+        uploaded.append(client.upload_file(path))
+
     result = client.chat(
         prompt,
         conversation_id=conversation_id,
         is_new_conversation=is_new,
         model_mode=info["mode"],
+        attachments=uploaded,
     )
 
     conv = record_exchange(
@@ -70,6 +76,7 @@ def send_message(
         "request_id": result.request_id,
         "elapsed_ms": result.elapsed_ms,
         "media": result.media,
+        "attachments": uploaded,
         "title": conv.get("title"),
         "is_new_conversation": is_new,
     }

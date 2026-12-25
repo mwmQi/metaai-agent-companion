@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import mimetypes
 import re
 import time
 import urllib.parse
@@ -18,7 +19,13 @@ from typing import Any
 import requests
 import websockets
 
-from .frames import build_intro_frame, build_prompt_frame, collect_answer, collect_sections
+from .frames import (
+    build_attachment,
+    build_intro_frame,
+    build_prompt_frame,
+    collect_answer,
+    collect_sections,
+)
 from ..core.media import extract_from_sections
 from .templates import META_WS_CHAT_TEMPLATE_B64, META_WS_HOME_TEMPLATE_B64
 
@@ -239,6 +246,56 @@ class MetaAiClient:
 
         return extract_from_conversation(self.raw_conversation(conversation_id))
 
+    def upload_file(self, path: str) -> dict[str, Any]:
+        """Upload a local file to Meta's upload service and return its media id."""
+
+        import os
+        import uuid
+        from urllib.parse import quote
+
+        filename = os.path.basename(path)
+        mime_type = mimetypes.guess_type(filename)[0] or "application/octet-stream"
+        with open(path, "rb") as handle:
+            data = handle.read()
+        token = self.fetch_access_token()
+        url = f"https://rupload.meta.ai/gen_ai_document_gen_ai_tenant/{uuid.uuid4()}"
+        headers = {
+            "Content-Length": str(len(data)),
+            "x-entity-length": str(len(data)),
+            "x-entity-name": quote(filename),
+            "x-entity-type": mime_type,
+            "Offset": "0",
+            "Authorization": f"OAuth {token}",
+            "desired_upload_handler": "genai_document",
+            "is_abra_user": "true",
+            "ecto_auth_token": "true",
+            "User-Agent": USER_AGENT,
+        }
+        response = requests.post(url, headers=headers, data=data, timeout=self.timeout)
+        if response.status_code >= 400:
+            raise TransportError(
+                f"Upload failed for {filename}: HTTP {response.status_code} {response.text[:200]}"
+            )
+        try:
+            payload = response.json()
+        except ValueError:
+            raise TransportError(f"Upload failed for {filename}: non-JSON response")
+        media_id = (
+            payload.get("media_id")
+            or payload.get("h")
+            or payload.get("file_id")
+            or payload.get("fileId")
+            or payload.get("id")
+        )
+        if not media_id:
+            raise TransportError(f"Upload response had no media id: {str(payload)[:200]}")
+        return {
+            "media_id": str(media_id),
+            "mime_type": mime_type,
+            "filename": filename,
+            "size": len(data),
+        }
+
     def download(self, url: str, dest: str) -> int:
         response = self.http.get(url, timeout=self.timeout, stream=True)
         response.raise_for_status()
@@ -268,7 +325,12 @@ class MetaAiClient:
         return "wss://gateway.meta.ai/ws/clippy?" + urllib.parse.urlencode(params)
 
     async def _ws_chat(
-        self, prompt: str, conversation_id: str, access_token: str, template_b64: str
+        self,
+        prompt: str,
+        conversation_id: str,
+        access_token: str,
+        template_b64: str,
+        attachments: list[bytes] | None = None,
     ) -> tuple[str, list[str], str, dict[str, Any]]:
         request_id = str(uuid.uuid4())
         url = self._ws_url(access_token, request_id)
@@ -291,6 +353,7 @@ class MetaAiClient:
                         conversation_id,
                         template_b64,
                         request_id=request_id,
+                        attachments=attachments,
                     )
                 )
 
@@ -378,6 +441,7 @@ class MetaAiClient:
         conversation_id: str,
         is_new_conversation: bool,
         model_mode: str,
+        attachments: list[dict[str, Any]] | None = None,
     ) -> ChatResult:
         started = time.time()
         access_token = self.fetch_access_token()
@@ -386,8 +450,14 @@ class MetaAiClient:
         template = (
             META_WS_HOME_TEMPLATE_B64 if is_new_conversation else META_WS_CHAT_TEMPLATE_B64
         )
+        attachment_blobs = [
+            build_attachment(item["media_id"], item["mime_type"], item["filename"])
+            for item in (attachments or [])
+        ]
         content, deltas, request_id, media = asyncio.run(
-            self._ws_chat(prompt, conversation_id, access_token, template)
+            self._ws_chat(
+                prompt, conversation_id, access_token, template, attachment_blobs
+            )
         )
         if not content and not deltas:
             raise TransportError("Meta AI returned no assistant content")
