@@ -1,6 +1,6 @@
 # Meta AI web protocol (Dec 2026)
 
-Meta AI web ("Ecto", Muse Spark) has no public API. MetaChat wraps the same
+Meta AI web ("Ecto", Muse Spark) has no public API. MetaAIChat wraps the same
 private endpoints the browser uses.
 
 ## Endpoints
@@ -14,7 +14,7 @@ private endpoints the browser uses.
 ## Authentication
 
 - Cookie `ecto_1_sess` (formerly `abra_sess`).
-- The page embeds an `ecto1:` access token valid for ~5 minutes. MetaChat
+- The page embeds an `ecto1:` access token valid for ~5 minutes. MetaAIChat
   loads the page (solving the small `/__rd_verify_*` challenge when present)
   and reads the token before each send.
 - Persisted query ids (resolved from the live JS bundle):

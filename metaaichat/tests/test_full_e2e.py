@@ -18,10 +18,10 @@ def _resolve_cli(name: str):
         return [path]
     if force:
         raise RuntimeError(f"{name} not found in PATH. Install with: pip install -e .")
-    return [sys.executable, "-m", "metachat"]
+    return [sys.executable, "-m", "metaaichat"]
 
 
-CLI_BASE = _resolve_cli("metachat")
+CLI_BASE = _resolve_cli("metaaichat")
 
 
 def run(args, *, state_dir, env=None, input_text=None, check=True):

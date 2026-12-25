@@ -16,7 +16,7 @@ def _client_for(state: dict[str, Any], timeout: int, ws_timeout: int) -> MetaAiC
     cookie = normalize_cookie(state.get("cookie"))
     if not cookie:
         raise AuthError(
-            "No Meta AI session cookie saved. Run `metachat auth login --cookie <ecto_1_sess>` first."
+            "No Meta AI session cookie saved. Run `metaaichat auth login --cookie <ecto_1_sess>` first."
         )
     return MetaAiClient(cookie, timeout=timeout, ws_timeout=ws_timeout)
 

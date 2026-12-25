@@ -9,10 +9,10 @@ import sys
 
 import pytest
 
-from metachat.core import conversation as conv
-from metachat.core import store as sess
-from metachat.transport import frames
-from metachat.transport.templates import (
+from metaaichat.core import conversation as conv
+from metaaichat.core import store as sess
+from metaaichat.transport import frames
+from metaaichat.transport.templates import (
     META_WS_CHAT_TEMPLATE_B64,
     META_WS_HOME_TEMPLATE_B64,
 )
@@ -197,7 +197,7 @@ def test_record_exchange_appends_turns():
 
 
 def test_build_prompt_folds_roles_and_tools():
-    from metachat import router
+    from metaaichat import router
 
     messages = [
         {"role": "system", "content": "You are a coding agent."},
@@ -234,7 +234,7 @@ def test_build_prompt_folds_roles_and_tools():
 
 
 def test_parse_tool_calls_plain_json_and_fenced():
-    from metachat import router
+    from metaaichat import router
 
     calls = router.parse_tool_calls('{"tool_calls":[{"name":"bash","arguments":{"command":"ls"}}]}')
     assert calls and calls[0]["function"]["name"] == "bash"
@@ -247,14 +247,14 @@ def test_parse_tool_calls_plain_json_and_fenced():
 
 
 def test_parse_tool_calls_returns_none_for_prose():
-    from metachat import router
+    from metaaichat import router
 
     assert router.parse_tool_calls("There are two files: a.txt and b.txt") is None
     assert router.parse_tool_calls('{"answer": 42}') is None
 
 
 def test_router_model_aliases():
-    from metachat import router
+    from metaaichat import router
 
     assert router._normalize_model("metaai/muse-spark-thinking") == "muse-spark-thinking"
     assert router._normalize_model("muse-spark") == "muse-spark"
@@ -262,7 +262,7 @@ def test_router_model_aliases():
 
 
 def test_router_history_key_normalizes_tool_arguments():
-    from metachat import router
+    from metaaichat import router
 
     service = router.RouterService(cookie="ecto_1_sess=test", state_dir=None)
     base = [{"role": "system", "content": "sys"}, {"role": "user", "content": "ls"}]
@@ -293,7 +293,7 @@ def test_router_history_key_normalizes_tool_arguments():
 
 
 def test_extract_images_videos_and_code_artifacts():
-    from metachat.core.media import extract_from_sections
+    from metaaichat.core.media import extract_from_sections
 
     sections = [
         {
@@ -332,7 +332,7 @@ def test_extract_images_videos_and_code_artifacts():
 
 
 def test_extract_conversation_dedupes_and_finds_container_links():
-    from metachat.core.media import extract_from_conversation
+    from metaaichat.core.media import extract_from_conversation
 
     conv = {
         "messages": {

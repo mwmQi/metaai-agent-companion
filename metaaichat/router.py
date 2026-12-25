@@ -10,7 +10,7 @@ so tool schemas are injected into the prompt and the model is asked to answer
 with a JSON ``tool_calls`` object.  The router translates that back into real
 OpenAI ``tool_calls`` so agents can run their normal loop.
 
-Run:  metachat-router --port 8787
+Run:  metaaichat-router --port 8787
 """
 
 from __future__ import annotations
@@ -247,7 +247,7 @@ class RouterService:
     def _cache_file(self):
         from pathlib import Path
 
-        base = Path(self.state_dir) if self.state_dir else Path.home() / ".config" / "metachat"
+        base = Path(self.state_dir) if self.state_dir else Path.home() / ".config" / "metaaichat"
         return base / "router_cache.json"
 
     def _load_cache(self) -> None:
@@ -275,7 +275,7 @@ class RouterService:
             cookie = normalize_cookie(load_state(self.state_dir).get("cookie"))
         if not cookie:
             raise MetaAiError(
-                "No Meta AI cookie configured. Run `metachat auth login` "
+                "No Meta AI cookie configured. Run `metaaichat auth login` "
                 "or set METACHAT_COOKIE."
             )
         return MetaAiClient(cookie, timeout=60, ws_timeout=self.timeout)
@@ -425,7 +425,7 @@ def _normalize_model(model: str | None) -> str:
         raw = raw.rsplit("/", 1)[1]
     aliases = {
         "meta": "muse-spark",
-        "metachat": "muse-spark",
+        "metaaichat": "muse-spark",
         "muse": "muse-spark",
         "muse-spark-instant": "muse-spark",
         "muse-spark-thinking": "muse-spark-thinking",
@@ -449,14 +449,14 @@ def _completion_id() -> str:
 
 
 class RouterHandler(BaseHTTPRequestHandler):
-    server_version = f"metachat-router/{ROUTER_VERSION}"
+    server_version = f"metaaichat-router/{ROUTER_VERSION}"
     service: RouterService
     api_key: str | None = None
 
     # ── helpers ─────────────────────────────────────────────────────────────
 
     def log_message(self, fmt: str, *args: Any) -> None:  # quieter logs
-        print(f"[metachat-router] {self.address_string()} {fmt % args}", flush=True)
+        print(f"[metaaichat-router] {self.address_string()} {fmt % args}", flush=True)
 
     def _send_json(self, status: int, payload: dict[str, Any]) -> None:
         raw = json.dumps(payload, ensure_ascii=False).encode()
@@ -500,7 +500,7 @@ class RouterHandler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:  # noqa: N802
         path = self.path.split("?", 1)[0]
         if path in ("/health", "/"):
-            self._send_json(200, {"status": "ok", "service": "metachat-router", "version": ROUTER_VERSION})
+            self._send_json(200, {"status": "ok", "service": "metaaichat-router", "version": ROUTER_VERSION})
             return
         if path in ("/v1/models", "/models"):
             if not self._authorized():
@@ -597,7 +597,7 @@ class RouterHandler(BaseHTTPRequestHandler):
                 "completion_tokens": completion_tokens,
                 "total_tokens": prompt_tokens + completion_tokens,
             },
-            "metachat_media": result.get("media") or {},
+            "metaaichat_media": result.get("media") or {},
         }
 
     def _send_stream(self, payload: dict[str, Any]) -> None:
@@ -665,7 +665,7 @@ def make_server(host: str, port: int, service: RouterService, api_key: str | Non
 
 
 def main(argv: list[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(prog="metachat-router", description=__doc__)
+    parser = argparse.ArgumentParser(prog="metaaichat-router", description=__doc__)
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=DEFAULT_PORT)
     parser.add_argument("--state-dir", default=None)
@@ -677,7 +677,7 @@ def main(argv: list[str] | None = None) -> None:
     cookie = args.cookie or __import__("os").environ.get("METACHAT_COOKIE")
     service = RouterService(cookie=cookie, state_dir=args.state_dir, timeout=args.timeout)
     server = make_server(args.host, args.port, service, api_key=args.api_key)
-    print(f"metachat-router {ROUTER_VERSION} listening on http://{args.host}:{args.port}/v1")
+    print(f"metaaichat-router {ROUTER_VERSION} listening on http://{args.host}:{args.port}/v1")
     try:
         server.serve_forever()
     except KeyboardInterrupt:

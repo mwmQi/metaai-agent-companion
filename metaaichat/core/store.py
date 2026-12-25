@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 DEFAULT_STATE_DIR = Path(
-    os.environ.get("METACHAT_HOME", str(Path.home() / ".config" / "metachat"))
+    os.environ.get("METACHAT_HOME", str(Path.home() / ".config" / "metaaichat"))
 )
 
 
@@ -33,10 +33,12 @@ def _empty_state() -> dict[str, Any]:
 def load_state(state_dir: str | os.PathLike | None = None) -> dict[str, Any]:
     path = state_path(state_dir)
     if not path.exists():
-        # One-time fallback for installs that stored state under meta-ai.
-        legacy = Path.home() / ".config" / "meta-ai" / "session.json"
-        if state_dir is None and legacy.exists():
-            path = legacy
+        # One-time fallback for installs that stored state under an older name.
+        for name in ("metachat", "meta-ai"):
+            legacy = Path.home() / ".config" / name / "session.json"
+            if state_dir is None and legacy.exists():
+                path = legacy
+                break
         else:
             return _empty_state()
     try:

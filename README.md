@@ -1,11 +1,11 @@
-# MetaChat
+# MetaAIChat
 
 Meta AI web chat from the terminal and from AI agents.
 
 Two surfaces over the same meta.ai backend:
 
-- **`metachat`** — CLI + REPL (chat, history, cookie auth)
-- **`metachat-router`** — OpenAI-compatible API (`/v1/models`,
+- **`metaaichat`** — CLI + REPL (chat, history, cookie auth)
+- **`metaaichat-router`** — OpenAI-compatible API (`/v1/models`,
   `/v1/chat/completions`, streaming, emulated tool calling) so coding agents
   such as pi can use a Meta AI account as their model provider
 
@@ -26,26 +26,26 @@ Requires Python ≥ 3.10, `click`, `requests`, `websockets`.
 3. Save it:
 
 ```bash
-metachat auth login --cookie "ecto_1_sess=..."
-metachat doctor
+metaaichat auth login --cookie "ecto_1_sess=..."
+metaaichat doctor
 ```
 
-State lives in `~/.config/metachat/session.json` (0600).
+State lives in `~/.config/metaaichat/session.json` (0600).
 
 ## CLI
 
 ```bash
-metachat chat send "Explain the Ecto gateway in two lines"
-metachat --json chat send "hello"
-metachat chat send "prove it" --model muse-spark-thinking
-metachat chat send "and step two?" --conversation c.XXXXXXXXXXXXXXX
-metachat                                  # REPL
-metachat models list
-metachat conversations list               # local
-metachat conversations list --remote      # meta.ai account history
-metachat conversations show <id> --remote # fetch transcript from meta.ai
-metachat auth status | logout
-metachat doctor
+metaaichat chat send "Explain the Ecto gateway in two lines"
+metaaichat --json chat send "hello"
+metaaichat chat send "prove it" --model muse-spark-thinking
+metaaichat chat send "and step two?" --conversation c.XXXXXXXXXXXXXXX
+metaaichat                                  # REPL
+metaaichat models list
+metaaichat conversations list               # local
+metaaichat conversations list --remote      # meta.ai account history
+metaaichat conversations show <id> --remote # fetch transcript from meta.ai
+metaaichat auth status | logout
+metaaichat doctor
 ```
 
 Global flags: `--json`, `--state-dir`.
@@ -57,7 +57,7 @@ Models: `muse-spark` (Instant), `muse-spark-thinking` (Thinking),
 ## Router (for agents)
 
 ```bash
-metachat-router --port 8790 --api-key sk-metachat-local
+metaaichat-router --port 8790 --api-key sk-metaaichat-local
 ```
 
 - `GET /v1/models`
@@ -67,7 +67,7 @@ metachat-router --port 8790 --api-key sk-metachat-local
   router converts that into standard OpenAI `tool_calls`.
 
 Conversation continuity: the router caches conversation ids by a hash of the
-chat history (persisted in `~/.config/metachat/router_cache.json`), so every
+chat history (persisted in `~/.config/metaaichat/router_cache.json`), so every
 tool step and follow-up turn in one agent session stays in a single meta.ai
 conversation. The full folded transcript is still sent each turn because
 meta.ai's continuation path does not reliably reload earlier messages.
@@ -82,10 +82,10 @@ memory between restarts beyond the id map.
 ```json
 {
   "providers": {
-    "metachat": {
+    "metaaichat": {
       "baseUrl": "http://127.0.0.1:8790/v1",
       "api": "openai-completions",
-      "apiKey": "sk-metachat-local",
+      "apiKey": "sk-metaaichat-local",
       "compat": { "supportsDeveloperRole": false, "supportsReasoningEffort": false },
       "models": [
         { "id": "muse-spark", "name": "Muse Spark (Instant)", "input": ["text"], "contextWindow": 262144, "maxTokens": 8192 },
@@ -99,7 +99,7 @@ memory between restarts beyond the id map.
 `~/.pi/agent/settings.json`:
 
 ```json
-{ "defaultProvider": "metachat", "defaultModel": "muse-spark" }
+{ "defaultProvider": "metaaichat", "defaultModel": "muse-spark" }
 ```
 
 Then `pi` or `pi -p "task"` uses Meta AI with pi's read/bash/edit/write tools.
@@ -107,9 +107,9 @@ Then `pi` or `pi -p "task"` uses Meta AI with pi's read/bash/edit/write tools.
 ## Tests
 
 ```bash
-python3 -m pytest metachat/tests/ -v
+python3 -m pytest metaaichat/tests/ -v
 META_AI_LIVE=1 META_AI_COOKIE='ecto_1_sess=...' \
-  python3 -m pytest metachat/tests/test_full_e2e.py -k live -s
+  python3 -m pytest metaaichat/tests/test_full_e2e.py -k live -s
 ```
 
 ## Notes

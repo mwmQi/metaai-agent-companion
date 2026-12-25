@@ -1,4 +1,4 @@
-"""metachat — drive Meta AI web chat from the terminal."""
+"""metaaichat — drive Meta AI web chat from the terminal."""
 
 from __future__ import annotations
 
@@ -44,12 +44,12 @@ def _die(as_json: bool, message: str, code: int, kind: str) -> NoReturn:
 
 
 @click.group(invoke_without_command=True)
-@click.version_option(VERSION, prog_name="metachat")
+@click.version_option(VERSION, prog_name="metaaichat")
 @click.option("--json", "as_json", is_flag=True, help="Machine-readable JSON output.")
 @click.option(
     "--state-dir",
     default=None,
-    help="Directory holding session.json (default: ~/.config/metachat).",
+    help="Directory holding session.json (default: ~/.config/metaaichat).",
 )
 @click.pass_context
 def cli(ctx: click.Context, as_json: bool, state_dir: str | None) -> None:
@@ -112,7 +112,7 @@ def auth_status(ctx: click.Context) -> None:
         "cookie": mask_secret(cookie),
         "state_file": str(Path(ctx.obj["state_dir"] or "") / "session.json")
         if ctx.obj["state_dir"]
-        else "~/.config/metachat/session.json",
+        else "~/.config/metaaichat/session.json",
         "default_model": state.get("default_model", DEFAULT_MODEL),
         "conversations": len(state["conversations"]),
     }
@@ -271,7 +271,7 @@ def repl(ctx: click.Context, model: str | None, conversation_id: str | None) -> 
                 "conversation_id": current_conv,
                 "model": current_model,
             },
-            'stdin is not a terminal — use `metachat chat send "prompt"`.',
+            'stdin is not a terminal — use `metaaichat chat send "prompt"`.',
         )
         return
 
@@ -283,12 +283,12 @@ def repl(ctx: click.Context, model: str | None, conversation_id: str | None) -> 
         "/help": "show this help",
         "/quit": "leave the REPL",
     }
-    click.echo(f"MetaChat {VERSION} — Meta AI web chat")
+    click.echo(f"MetaAIChat {VERSION} — Meta AI web chat")
     click.echo("Commands: " + " · ".join(commands))
 
     while True:
         try:
-            line = input(f"metachat[{current_conv or 'new'}]> ")
+            line = input(f"metaaichat[{current_conv or 'new'}]> ")
         except (EOFError, KeyboardInterrupt):
             click.echo("\nbye")
             return
@@ -454,7 +454,7 @@ def _remote_client(state: dict[str, Any]):
     cookie = normalize_cookie(state.get("cookie"))
     if not cookie:
         raise ValueError(
-            "No Meta AI cookie saved. Run `metachat auth login --cookie <ecto_1_sess>` first."
+            "No Meta AI cookie saved. Run `metaaichat auth login --cookie <ecto_1_sess>` first."
         )
     return MetaAiClient(cookie, timeout=30)
 
