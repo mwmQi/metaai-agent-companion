@@ -575,6 +575,42 @@ def media_save(ctx: click.Context, conversation_id: str, out_dir: str) -> None:
             click.echo("Nothing to download.")
 
 
+
+
+# ── capabilities ─────────────────────────────────────────────────────────────
+
+CAPABILITIES = {
+    "summary": "Meta AI web chat combines a code sandbox, live research, parallel workers, media generation and buildable web artifacts.",
+    "python_sandbox": "Run Python for computation, data analysis, plotting, image/video processing, and generating PDF, DOCX, PPTX, XLSX and CSV files.",
+    "shell_workspace": "No interactive terminal and no internet/package installs inside the sandbox, but files can be created, read, edited, searched and persisted in the conversation workspace across turns.",
+    "web_research": "Search the live web, open and read pages, search real photos, and search public Instagram/Facebook/Threads posts, with citations.",
+    "subagents": {"max_parallel": 16, "details": "Split independent work across up to 16 parallel subagents, then synthesize the results."},
+    "image_generation": "Create images from text, edit uploaded/generated images, use reference photos, make up to 10 separate images per response.",
+    "video_generation": "Text-to-video and image-to-video with motion and audio, edit videos, speech/singing/music/SFX, up to about 10 seconds per clip.",
+    "artifacts": "Build previewable interactive web apps, games, dashboards, visualizations and editorial pages, including maps and embedded public social reels.",
+    "file_analysis": "Read uploaded PDFs page by page, documents, spreadsheets, text and code files; search within uploads; analyze images to describe, locate or count objects.",
+    "metaaichat_support": "Attach files/images/video with --file; download generated images/videos and code artifacts with --save-media or media save; continue threads with --conversation; history via conversations --remote.",
+}
+
+
+@cli.command("capabilities")
+@click.pass_context
+def capabilities_cmd(ctx: click.Context) -> None:
+    """Show what Meta AI can do in a chat (sandbox, research, agents, media)."""
+
+    as_json = ctx.obj["json"]
+    if as_json:
+        _emit(True, {"ok": True, "capabilities": CAPABILITIES})
+        return
+    click.echo(CAPABILITIES["summary"])
+    for key, value in CAPABILITIES.items():
+        if key == "summary":
+            continue
+        if isinstance(value, dict):
+            click.echo(f"- {key}: {value['details']}")
+        else:
+            click.echo(f"- {key}: {value}")
+
 # ── doctor ───────────────────────────────────────────────────────────────────
 
 

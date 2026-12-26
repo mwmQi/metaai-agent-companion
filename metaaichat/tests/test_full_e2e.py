@@ -43,6 +43,12 @@ class TestCLISurface:
         assert result.returncode == 0
         assert "Meta AI web chat" in result.stdout
 
+    def test_capabilities_json(self, tmp_path):
+        result = run(["--json", "capabilities"], state_dir=tmp_path)
+        data = json.loads(result.stdout)
+        assert data["ok"] is True
+        assert data["capabilities"]["subagents"]["max_parallel"] == 16
+
     def test_models_list_json(self, tmp_path):
         result = run(["--json", "models", "list"], state_dir=tmp_path)
         data = json.loads(result.stdout)

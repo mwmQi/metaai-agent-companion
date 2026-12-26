@@ -49,6 +49,7 @@ metaaichat conversations list --remote      # meta.ai account history
 metaaichat conversations show <id> --remote # fetch transcript from meta.ai
 metaaichat auth status | logout
 metaaichat doctor
+metaaichat capabilities                    # sandbox, research, 16 subagents, media
 ```
 
 Global flags: `--json`, `--state-dir`.
@@ -123,4 +124,6 @@ META_AI_LIVE=1 META_AI_COOKIE='ecto_1_sess=...' \
 - Attachments: photos, videos and files upload to Meta's upload service and are sent
   as prompt attachments; generate media with a normal prompt and download with
   `media save`.
-- `docs/PROTOCOL.md` documents the meta.ai GraphQL + WebSocket protocol.
+- `docs/PROTOCOL.md` documents the meta.ai GraphQL + WebSocket protocol;
+  `docs/CAPABILITIES.md` lists what Meta AI can do in chat (Python sandbox,
+  live research, up to 16 parallel subagents, image/video generation, artifacts).
