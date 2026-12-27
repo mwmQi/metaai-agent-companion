@@ -1,13 +1,11 @@
 # MetaAIChat
 
-Meta AI web chat from the terminal and from AI agents.
+Meta AI web chat for terminals and AI agents.
 
-Two surfaces over the same meta.ai backend:
-
-- **`metaaichat`** — CLI + REPL (chat, history, cookie auth)
-- **`metaaichat-router`** — OpenAI-compatible API (`/v1/models`,
-  `/v1/chat/completions`, streaming, emulated tool calling) so coding agents
-  such as pi can use a Meta AI account as their model provider
+Meta AI (meta.ai, "Ecto" / Muse Spark) has no public API. `metaaichat` speaks
+the same private GraphQL + Data-Gateway WebSocket protocol the browser uses and
+gives an agent a simple JSON CLI for chatting, attachments, research, media and
+artifacts.
 
 ## Install
 
@@ -32,81 +30,94 @@ metaaichat doctor
 
 State lives in `~/.config/metaaichat/session.json` (0600).
 
-## CLI
+## Agent usage
+
+Every command supports `--json`; exit codes: `0` ok · `1` backend · `2` usage ·
+`3` auth/region.
 
 ```bash
-metaaichat chat send "Explain the Ecto gateway in two lines"
-metaaichat --json chat send "hello"
-metaaichat chat send "prove it" --model muse-spark-thinking
-metaaichat chat send "and step two?" --conversation c.XXXXXXXXXXXXXXX
-metaaichat chat send "What does this file say?" --file notes.txt
-metaaichat chat send "Describe this photo" --file photo.jpg --file more.png
-metaaichat --json chat send "Describe this video" --file clip.mp4
-metaaichat                                  # REPL
-metaaichat models list
-metaaichat conversations list               # local
-metaaichat conversations list --remote      # meta.ai account history
-metaaichat conversations show <id> --remote # fetch transcript from meta.ai
-metaaichat auth status | logout
-metaaichat doctor
-metaaichat capabilities                    # sandbox, research, 16 subagents, media
+# one-shot chat
+metaaichat --json chat send "Research the top 5 competitors with sources"
+
+# continue the same thread
+metaaichat --json chat send "now compare pricing" --conversation c.XXXX
+
+# attach photos, videos or files
+metaaichat --json chat send "Summarize this PDF" --file report.pdf
+metaaichat --json chat send "Describe this photo" --file photo.jpg
+metaaichat --json chat send "What does this clip show?" --file clip.mp4
+
+# save generated images/videos and code artifacts
+metaaichat --json chat send "Generate an image of a red panda astronaut" --save-media out/
+metaaichat --json chat send "Build a single-file HTML canvas artifact" --save-media out/
+
+# inspect an existing chat
+metaaichat --json conversations list --remote
+metaaichat --json conversations show <id> --remote
+metaaichat --json media list <id>
+metaaichat --json media save <id> --out out/
+
+# what Meta AI can do
+metaaichat capabilities
 ```
 
-Global flags: `--json`, `--state-dir`.
-Exit codes: `0` ok · `1` backend error · `2` usage · `3` auth/region.
-
-Models: `muse-spark` (Instant), `muse-spark-thinking` (Thinking),
-`muse-spark-contemplating` (Thinking).
-
-## Router (for agents)
-
-```bash
-metaaichat-router --port 8790 --api-key sk-metaaichat-local
-```
-
-- `GET /v1/models`
-- `POST /v1/chat/completions` — `stream: true|false`, `tools` supported
-- Tool calling is emulated: tool schemas are injected into the prompt, the
-  model is instructed to answer with a JSON `tool_calls` object, and the
-  router converts that into standard OpenAI `tool_calls`.
-
-Conversation continuity: the router caches conversation ids by a hash of the
-chat history (persisted in `~/.config/metaaichat/router_cache.json`), so every
-tool step and follow-up turn in one agent session stays in a single meta.ai
-conversation. The full folded transcript is still sent each turn because
-meta.ai's continuation path does not reliably reload earlier messages.
-
-The router is stateless apart from that cache: no chat history is stored in
-memory between restarts beyond the id map.
-
-## Pair with pi
-
-`~/.pi/agent/models.json`:
+Typical `chat send --json` result:
 
 ```json
 {
-  "providers": {
-    "metaaichat": {
-      "baseUrl": "http://127.0.0.1:8790/v1",
-      "api": "openai-completions",
-      "apiKey": "sk-metaaichat-local",
-      "compat": { "supportsDeveloperRole": false, "supportsReasoningEffort": false },
-      "models": [
-        { "id": "muse-spark", "name": "Muse Spark (Instant)", "input": ["text"], "contextWindow": 262144, "maxTokens": 8192 },
-        { "id": "muse-spark-thinking", "name": "Muse Spark (Thinking)", "input": ["text"], "reasoning": true, "contextWindow": 262144, "maxTokens": 16384 }
-      ]
-    }
-  }
+  "ok": true,
+  "conversation_id": "c....",
+  "content": "...",
+  "media": {"images": [], "videos": [], "artifacts": []},
+  "attachments": [],
+  "elapsed_ms": 8000
 }
 ```
 
-`~/.pi/agent/settings.json`:
+Images download to `image_N.webp`, videos to `video_N.mp4`, and code artifacts
+to `artifact_N.<ext>`.
 
-```json
-{ "defaultProvider": "metaaichat", "defaultModel": "muse-spark" }
+## What Meta AI can do
+
+- Python sandbox (no shell/internet/installs inside), workspace files persisted
+  across turns
+- Live web research with citations
+- Up to 16 parallel subagents
+- Image generation/editing and ~10s video with audio
+- Previewable HTML artifacts (apps, dashboards, visualizations)
+- Reads PDFs, docs, spreadsheets, code, and images
+
+See [`docs/CAPABILITIES.md`](docs/CAPABILITIES.md). Trigger capabilities with
+normal prompts; use `--file` and `--save-media` to move data in and out.
+
+## Models
+
+- `muse-spark` — Instant (`think_fast`)
+- `muse-spark-thinking` — Thinking (`think_hard`)
+- `muse-spark-contemplating` — Thinking (`think_hard`)
+
+```bash
+metaaichat chat send "prove it" --model muse-spark-thinking
+metaaichat models list
 ```
 
-Then `pi` or `pi -p "task"` uses Meta AI with pi's read/bash/edit/write tools.
+## Interactive REPL
+
+```bash
+metaaichat
+```
+
+Commands: `/new`, `/use <id>`, `/history`, `/model <name>`, `/help`, `/quit`.
+
+## Other commands
+
+| Command | Purpose |
+|---|---|
+| `auth login\|status\|logout` | cookie management |
+| `conversations list\|show\|delete [--remote]` | local or Meta AI account history |
+| `media list\|save <id>` | download images/videos, extract code artifacts |
+| `capabilities` | list Meta AI chat capabilities |
+| `doctor` | check cookie, page access, access token |
 
 ## Tests
 
@@ -118,12 +129,9 @@ META_AI_LIVE=1 META_AI_COOKIE='ecto_1_sess=...' \
 
 ## Notes
 
-- Meta AI refuses some hosting/VPN regions; errors are reported verbatim.
+- Meta AI refuses some hosting/VPN regions; upstream errors are reported verbatim.
 - Cookies and access tokens are credentials — never commit `session.json`.
-- Text chat only: image/video generation and Meta AI app tools are not exposed.
-- Attachments: photos, videos and files upload to Meta's upload service and are sent
-  as prompt attachments; generate media with a normal prompt and download with
-  `media save`.
-- `docs/PROTOCOL.md` documents the meta.ai GraphQL + WebSocket protocol;
-  `docs/CAPABILITIES.md` lists what Meta AI can do in chat (Python sandbox,
-  live research, up to 16 parallel subagents, image/video generation, artifacts).
+- Text, uploads, generated media and artifacts are supported; the built
+  `container://` file itself is referenced by link, while the embedded code
+  sources are extracted locally.
+- Protocol details: [`docs/PROTOCOL.md`](docs/PROTOCOL.md).
