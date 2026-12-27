@@ -614,6 +614,17 @@ CAPABILITIES = {
     "video_generation": "Text-to-video and image-to-video with motion and audio, edit videos, speech/singing/music/SFX, up to about 10 seconds per clip.",
     "artifacts": "Build previewable interactive web apps, games, dashboards, visualizations and editorial pages, including maps and embedded public social reels.",
     "file_analysis": "Read uploaded PDFs page by page, documents, spreadsheets, text and code files; search within uploads; analyze images to describe, locate or count objects.",
+    "audio_music": "Understand/analyze uploaded audio and video soundtracks; generate music, songs, speech, singing and sound effects; use audio as input to combined workflows.",
+    "combined_workflows": [
+        "Vocal/song audio + lyrics -> analyzed beat, scenes cut on chorus, karaoke captions and an assembled MP4 (original audio muxed in code; clips up to ~10s each)",
+        "Reference search + image generation -> real place/product/person reference turned into a new scene",
+        "Public reels/posts + artifact -> embed playable social clips in a travel guide, lookbook or trend dashboard",
+        "Photo -> transparent sprites/icons -> playable HTML game using them",
+        "Parallel production -> split research/scenes/characters/topics across up to 16 subagents, then assemble one final output",
+        "Document -> presentation -> extract PDF/spreadsheet, summarize, generate visuals and slides",
+    ],
+    "limits": "Generative video clips are up to about 10s each (longer MVs are assembled from multiple clips); exact voice preservation is done by editing/muxing the original audio in code, not by regenerating singing; no shell/internet/package installs inside the Python sandbox.",
+    "discovery": "This list is not exhaustive — ask Meta AI about capabilities for a specific task: metaaichat --json chat send \"List the capabilities and tools you would use for: <task>\"",
     "metaaichat_support": "Attach files/images/video with --file; download generated images/videos and code artifacts with --save-media or media save; continue threads with --conversation; history via conversations --remote.",
 }
 

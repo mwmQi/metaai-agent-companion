@@ -50,3 +50,38 @@ metaaichat --json media save <conversation-id> --out out/
 
 `metaaichat` itself handles uploads, generated media download, code-artifact
 extraction and conversation history.
+
+## Extra and combined capabilities
+
+Meta AI also handles multimodal combinations:
+
+- **Vocal/song → video**: analyze the beat, generate ~10s scenes, cut on the
+  chorus, add karaoke captions and assemble one MP4; the original audio is
+  muxed in code (generated singing is a new performance, not the exact voice).
+- **Reference + generation**: search a real place/product/person, then generate
+  a scene from it.
+- **Social + artifact**: embed public reels/posts in a travel guide, lookbook or
+  trend dashboard.
+- **Photo → sprite → game/app**: cut out/generate transparent sprites and build
+  a playable HTML game.
+- **Parallel production**: split research, scenes, characters or topics across
+  up to 16 subagents, then assemble the final output.
+- **Document → presentation**: extract PDF/spreadsheet, summarize, generate
+  visuals and slides.
+- **Audio**: analyze uploaded audio, generate music/songs/speech/singing/SFX.
+
+Limits: generative video clips are ~10 seconds each (long videos are assembled
+from multiple clips); exact voice preservation requires editing/muxing the
+original audio; the Python sandbox has no shell, internet or package installs.
+
+## Discover more by using it
+
+This list is not exhaustive. Ask about a specific task:
+
+```bash
+metaaichat --json chat send "List the capabilities and tools you would use for: turn my song into a lyric video"
+metaaichat --json chat send "Here's my song and lyrics. Analyze the beat, make 5 vertical scenes, cut on the chorus, add karaoke captions, and export one MP4 with my original audio."
+```
+
+Start with a probe prompt; Meta AI reports which tools it will use before doing
+the work, so an agent can plan the pipeline.

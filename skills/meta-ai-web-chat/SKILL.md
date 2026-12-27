@@ -54,7 +54,14 @@ attachments, elapsed_ms}`. Exit codes: 0 ok · 1 backend · 2 usage · 3 auth/re
 Python sandbox (no shell/internet inside), workspace files persisted across
 turns, live web research with citations, up to **16 parallel subagents**, image
 generation (up to 10/response), ~10s video with audio, previewable HTML
-artifacts, reading PDFs/docs/sheets/code/images. See `docs/CAPABILITIES.md`.
+artifacts, reading PDFs/docs/sheets/code/images, audio/music/song generation and
+understanding, and combined multimodal workflows (vocal/song -> scenes + karaoke
+captions + MP4 with original audio, reference search -> generated scene, photo ->
+sprites -> HTML game, document -> slides, parallel production across subagents).
+
+This list is not exhaustive: ask Meta AI what it can do for a task with
+`metaaichat --json chat send "List the capabilities and tools you would use for: <task>"`.
+See `docs/CAPABILITIES.md`.
 
 ## Outputs
 
