@@ -3,15 +3,15 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/mwmQi/metaaichat/actions"><img alt="tests" src="https://img.shields.io/badge/tests-28%20passing-2ea043?style=for-the-badge&labelColor=0d1117"></a>
+  <a href="https://github.com/mwmQi/metaai-agent-companion/actions"><img alt="tests" src="https://img.shields.io/badge/tests-28%20passing-2ea043?style=for-the-badge&labelColor=0d1117"></a>
   <img alt="python" src="https://img.shields.io/badge/python-3.10%2B-3776AB?style=for-the-badge&logo=python&logoColor=white&labelColor=0d1117">
   <img alt="cli" src="https://img.shields.io/badge/interface-CLI%20%C2%B7%20JSON-22d3ee?style=for-the-badge&labelColor=0d1117">
   <img alt="license" src="https://img.shields.io/badge/license-Apache--2.0-8b5cf6?style=for-the-badge&labelColor=0d1117">
 </p>
 
 <p align="center">
-  <strong>Meta AI web chat as a companion for AI agents.</strong><br>
-  A clean CLI for chat, research, uploads, generated media and code artifacts — with JSON output agents can drive.
+  <strong>Connect your Meta AI account to your AI agent.</strong><br>
+  <code>metaaichat</code> links your Meta AI account to any agent as a CLI: chat, research, uploads, generated media and code artifacts — with JSON output agents can drive.
 </p>
 
 <p align="center">
@@ -36,7 +36,7 @@ wraps it in one agent-friendly CLI:
 ## Install
 
 ```bash
-git clone https://github.com/mwmQi/metaaichat.git
+git clone https://github.com/mwmQi/metaai-agent-companion.git
 cd metaaichat
 pip install -e .
 # PEP 668 systems: pip install --break-system-packages -e .
