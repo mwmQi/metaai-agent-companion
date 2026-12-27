@@ -58,12 +58,23 @@ The guide:
 3. Click `ecto_1_sess` and copy its **Value** (or copy the whole Cookie header).
 4. Paste it when prompted.
 
+**Easier:** use a cookie-grabber extension (Cookie-Editor, EditThisCookie,
+Cookie Master, etc.), open meta.ai, and copy the `ecto_1_sess` value or export
+cookies to a file.
+
 Or pass it directly:
 
 ```bash
 metaaichat auth login --cookie "ecto_1_sess=..."
 metaaichat auth login --cookie-file cookie.txt
 ```
+
+Accepted `--cookie` / `--cookie-file` formats:
+
+- bare `ecto_1_sess` value
+- full `Cookie: ...` header or `curl` copy
+- JSON export — Cookie-Editor / Cookie Master (`[{"name":...}]` or `{"cookies":[...]}`)
+- Netscape `cookies.txt`
 
 State lives in `~/.config/metaaichat/session.json` (0600).
 

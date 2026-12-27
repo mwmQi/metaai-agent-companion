@@ -84,8 +84,10 @@ COOKIE_STEPS = """How to get your Meta AI cookie (2 minutes):
 5. Copy its Value (long text) or right-click the request and "Copy as cURL"
    and paste everything here — either works.
 
-Easier: use any cookie-grabber extension (Cookie-Editor, EditThisCookie, etc.),
-open meta.ai, and copy/export the ecto_1_sess value.
+Easier: use a cookie-grabber extension (Cookie-Editor, EditThisCookie, Cookie
+Master, etc.), open meta.ai, and copy the ecto_1_sess value or export cookies.
+Accepted --cookie/--cookie-file formats: bare value, Cookie header, curl copy,
+JSON export (Cookie-Editor/Cookie Master) and Netscape cookies.txt.
 
 Tip: paste the whole Cookie header too; metaaichat extracts ecto_1_sess."""
 

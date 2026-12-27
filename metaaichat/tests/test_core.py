@@ -299,3 +299,18 @@ def test_build_prompt_frame_includes_attachment():
     assert fields[7] == b"note.txt"
     ident = frames.parse_proto_fields(fields[1])
     assert ident[0]["value"] == 1783245286099358
+
+
+def test_normalize_cookie_json_and_netscape():
+    from metaaichat.core.store import normalize_cookie
+
+    js = '[{"domain":".meta.ai","name":"ecto_1_sess","value":"abc123"},{"domain":".meta.ai","name":"datr","value":"xyz"}]'
+    header = normalize_cookie(js)
+    assert "ecto_1_sess=abc123" in header and "datr=xyz" in header
+
+    obj = '{"cookies":[{"domain":".meta.ai","name":"ecto_1_sess","value":"objval"}]}'
+    assert normalize_cookie(obj) == "ecto_1_sess=objval"
+
+    netscape = "# Netscape HTTP Cookie File\n#HttpOnly_.meta.ai\tTRUE\t/\tTRUE\t0\tecto_1_sess\tnetscapeval\n.meta.ai\tTRUE\t/\tFALSE\t0\tdatr\td1\n"
+    header = normalize_cookie(netscape)
+    assert "ecto_1_sess=netscapeval" in header and "datr=d1" in header

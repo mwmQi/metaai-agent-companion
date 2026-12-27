@@ -72,12 +72,98 @@ def save_state(state: dict[str, Any], state_dir: str | os.PathLike | None = None
     return path
 
 
+def _pairs_to_header(pairs: list[tuple[str, str]]) -> str | None:
+    usable = [(k, v) for k, v in pairs if k and v]
+    if not usable:
+        return None
+    names = {k for k, _ in usable}
+    if "ecto_1_sess" not in names:
+        return None
+    return "; ".join(f"{k}={v}" for k, v in usable)
+
+
+def _from_json(raw: str) -> str | None:
+    """Cookie-Editor / Cookie Master style JSON exports."""
+
+    try:
+        data = json.loads(raw)
+    except (json.JSONDecodeError, ValueError):
+        return None
+
+    entries = None
+    if isinstance(data, list):
+        entries = data
+    elif isinstance(data, dict):
+        if isinstance(data.get("cookies"), list):
+            entries = data["cookies"]
+        elif "ecto_1_sess" in data:
+            return f"ecto_1_sess={data['ecto_1_sess']}"
+
+    if not entries:
+        return None
+    pairs: list[tuple[str, str]] = []
+    for item in entries:
+        if not isinstance(item, dict):
+            continue
+        domain = str(item.get("domain") or "")
+        if domain and "meta.ai" not in domain:
+            continue
+        name = item.get("name")
+        value = item.get("value")
+        if name and value:
+            pairs.append((str(name), str(value)))
+    return _pairs_to_header(pairs)
+
+
+def _from_netscape(raw: str) -> str | None:
+    """Netscape cookies.txt exports."""
+
+    pairs: list[tuple[str, str]] = []
+    saw_netscape = False
+    for line in raw.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        if line.startswith("#HttpOnly_"):
+            line = line[len("#HttpOnly_") :]
+        elif line.startswith("#"):
+            continue
+        cols = line.split("\t")
+        if len(cols) < 7:
+            continue
+        saw_netscape = True
+        domain, name, value = cols[0], cols[5], cols[6]
+        if "meta.ai" not in domain:
+            continue
+        if name and value:
+            pairs.append((name, value))
+    return _pairs_to_header(pairs) if saw_netscape else None
+
+
 def normalize_cookie(value: str | None) -> str | None:
-    """Accept a bare ecto_1_sess value or a full DevTools cookie header."""
+    """Accept cookie values in any common format.
+
+    Supported: bare ``ecto_1_sess`` value, ``name=value; ...`` header, a
+    ``Cookie:`` header, ``curl`` copy, JSON export (Cookie-Editor / Cookie
+    Master, list or ``{"cookies": [...]}``), and Netscape ``cookies.txt``.
+    """
 
     if not value:
         return None
     raw = value.strip()
+    if not raw:
+        return None
+
+    if raw.startswith("[") or raw.startswith("{"):
+        parsed = _from_json(raw)
+        if parsed:
+            return parsed
+
+    if "\t" in raw:
+        parsed = _from_netscape(raw)
+        if parsed:
+            return parsed
+
     if raw.lower().startswith("cookie:"):
         raw = raw[len("cookie:") :].strip()
     raw = raw.strip("\"'")
