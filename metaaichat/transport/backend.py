@@ -128,7 +128,7 @@ class MetaAiClient:
         if not match:
             raise AuthError(
                 "No accessToken in the meta.ai page. The ecto_1_sess cookie is likely "
-                "missing or expired; paste a fresh cookie from a logged-in browser."
+                "missing or expired; paste a fresh cookie from a signed-in session."
             )
         return match.group(1)
 

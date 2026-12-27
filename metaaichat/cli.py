@@ -73,20 +73,40 @@ def auth() -> None:
     """Manage the Meta AI web session cookie."""
 
 
+COOKIE_STEPS = """How to get your Meta AI cookie (2 minutes):
+
+1. Open https://www.meta.ai in Chrome/Edge/Safari and sign in.
+2. Press F12 to open DevTools.
+3. macOS: Application tab -> Storage -> Cookies -> https://www.meta.ai
+   Chrome/Edge: Application tab -> Cookies -> https://www.meta.ai
+   (Firefox: Storage tab -> Cookies -> https://www.meta.ai)
+4. Click the row named ecto_1_sess.
+5. Copy its Value (long text) or right-click the request and "Copy as cURL"
+   and paste everything here — either works.
+
+Tip: paste the whole Cookie header too; metaaichat extracts ecto_1_sess."""
+
+
 @auth.command("login")
 @click.option("--cookie", default=None, help="ecto_1_sess value or full Cookie header.")
 @click.option("--cookie-file", type=click.Path(exists=True), default=None)
 @click.pass_context
 def auth_login(ctx: click.Context, cookie: str | None, cookie_file: str | None) -> None:
-    """Save a copied browser cookie (DevTools → Network → Cookie header)."""
+    """Save your Meta AI session cookie (interactive guide if no value given)."""
 
     as_json = ctx.obj["json"]
     raw = cookie
     if not raw and cookie_file:
         raw = Path(cookie_file).read_text(encoding="utf-8")
+    if not raw and sys.stdin.isatty() and not as_json:
+        click.echo(COOKIE_STEPS)
+        click.echo()
+        raw = click.prompt("Paste cookie value or Cookie header", hide_input=True)
+    if not raw:
+        _die(as_json, COOKIE_STEPS, EXIT_USAGE, "usage")
     normalized = normalize_cookie(raw)
     if not normalized:
-        _die(as_json, "Provide --cookie or --cookie-file", EXIT_USAGE, "usage")
+        _die(as_json, "That did not look like a cookie. " + COOKIE_STEPS, EXIT_USAGE, "usage")
 
     state = load_state(ctx.obj["state_dir"])
     state["cookie"] = normalized

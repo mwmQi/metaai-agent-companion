@@ -1,7 +1,7 @@
 # Meta AI web protocol (Dec 2026)
 
 Meta AI web ("Ecto", Muse Spark) has no public API. MetaAIChat wraps the same
-private endpoints the browser uses.
+private endpoints the web app uses.
 
 ## Endpoints
 

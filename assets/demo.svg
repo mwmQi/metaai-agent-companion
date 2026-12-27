@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="780" viewBox="0 0 1400 780">
+ <defs>
+  <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#070b14"/><stop offset="1" stop-color="#0e1630"/></linearGradient>
+  <radialGradient id="g" cx="85%" cy="10%" r="60%"><stop offset="0" stop-color="#8b5cf6" stop-opacity="0.22"/><stop offset="1" stop-color="#8b5cf6" stop-opacity="0"/></radialGradient>
+ </defs>
+ <rect width="1400" height="780" fill="url(#bg)"/>
+ <rect width="1400" height="780" fill="url(#g)"/>
+ <rect x="40" y="40" width="1320" height="700" rx="22" fill="#0b1220" stroke="#1e293b" stroke-width="2"/>
+ <rect x="40" y="40" width="1320" height="58" rx="22" fill="#111827"/>
+ <rect x="40" y="78" width="1320" height="20" fill="#111827"/>
+ <circle cx="78" cy="69" r="9" fill="#ef4444"/><circle cx="108" cy="69" r="9" fill="#f59e0b"/><circle cx="138" cy="69" r="9" fill="#22c55e"/>
+ <text x="700" y="76" text-anchor="middle" font-family="DejaVu Sans Mono, monospace" font-size="20" fill="#64748b">metaaichat — agent CLI</text>
+ <g font-family="DejaVu Sans Mono, monospace" font-size="26">
+  <text x="90" y="160" fill="#34d399">$</text><text x="126" y="160" fill="#e2e8f0">metaaichat auth login</text>
+  <text x="90" y="205" fill="#64748b">✓ Meta AI session saved to ~/.config/metaaichat</text>
+  <text x="90" y="275" fill="#34d399">$</text><text x="126" y="275" fill="#e2e8f0">metaaichat --json chat send "Research the top 5 competitors"</text>
+  <text x="126" y="315" fill="#e2e8f0">  --file brief.pdf --save-media out/</text>
+  <text x="90" y="385" fill="#38bdf8">{</text>
+  <text x="120" y="425" fill="#a5b4fc">"ok"</text><text x="230" y="425" fill="#e2e8f0">: true,</text>
+  <text x="120" y="465" fill="#a5b4fc">"conversation_id"</text><text x="390" y="465" fill="#e2e8f0">: "c.0BDn...",</text>
+  <text x="120" y="505" fill="#a5b4fc">"content"</text><text x="280" y="505" fill="#e2e8f0">: "1. Alpha — pricing, moat...",</text>
+  <text x="120" y="545" fill="#a5b4fc">"media"</text><text x="250" y="545" fill="#e2e8f0">: { "images": [1], "artifacts": [1] },</text>
+  <text x="120" y="585" fill="#a5b4fc">"attachments"</text><text x="350" y="585" fill="#e2e8f0">: ["brief.pdf"],</text>
+  <text x="120" y="625" fill="#a5b4fc">"elapsed_ms"</text><text x="330" y="625" fill="#e2e8f0">: 9421</text>
+  <text x="90" y="665" fill="#38bdf8">}</text>
+  <text x="90" y="715" fill="#34d399">✓</text><text x="126" y="715" fill="#94a3b8">saved out/image_1.webp · out/artifact_1.tsx</text>
+ </g>
+</svg>

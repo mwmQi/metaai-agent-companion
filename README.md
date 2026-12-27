@@ -1,55 +1,89 @@
-# MetaAIChat
+<p align="center">
+  <img src="assets/banner.png" alt="MetaAIChat banner" width="100%">
+</p>
 
-Meta AI web chat for terminals and AI agents.
+<p align="center">
+  <a href="https://github.com/mwmQi/metaaichat/actions"><img alt="tests" src="https://img.shields.io/badge/tests-28%20passing-2ea043?style=for-the-badge&labelColor=0d1117"></a>
+  <img alt="python" src="https://img.shields.io/badge/python-3.10%2B-3776AB?style=for-the-badge&logo=python&logoColor=white&labelColor=0d1117">
+  <img alt="cli" src="https://img.shields.io/badge/interface-CLI%20%C2%B7%20JSON-22d3ee?style=for-the-badge&labelColor=0d1117">
+  <img alt="license" src="https://img.shields.io/badge/license-Apache--2.0-8b5cf6?style=for-the-badge&labelColor=0d1117">
+</p>
+
+<p align="center">
+  <strong>Meta AI web chat as a companion for AI agents.</strong><br>
+  A clean CLI for chat, research, uploads, generated media and code artifacts — with JSON output agents can drive.
+</p>
+
+<p align="center">
+  <img src="assets/demo.png" alt="CLI demo" width="100%">
+</p>
+
+---
+
+## Why
 
 Meta AI (meta.ai, "Ecto" / Muse Spark) has no public API. `metaaichat` speaks
-the same private GraphQL + Data-Gateway WebSocket protocol the browser uses and
-gives an agent a simple JSON CLI for chatting, attachments, research, media and
-artifacts.
+the same private GraphQL + Data-Gateway WebSocket protocol the web app uses and
+wraps it in one agent-friendly CLI:
+
+- **One command per turn** — `metaaichat --json chat send "..."`, stable JSON
+- **Does everything the chat can** — uploads, research, 16 parallel subagents,
+  image/video generation, artifacts, file reading
+- **Brings results back** — downloads images/videos and extracts code artifacts
+- **Never loses context** — `--conversation <id>` continues a thread; account
+  history is readable with `conversations --remote`
 
 ## Install
 
 ```bash
+git clone https://github.com/mwmQi/metaaichat.git
+cd metaaichat
 pip install -e .
 # PEP 668 systems: pip install --break-system-packages -e .
 ```
 
 Requires Python ≥ 3.10, `click`, `requests`, `websockets`.
 
-## Authenticate
+## Authenticate (2 minutes)
 
-1. Open <https://www.meta.ai/> in a logged-in browser.
-2. DevTools → Network → any `meta.ai` request → copy the `Cookie` header (or
-   just the `ecto_1_sess` value).
-3. Save it:
+```bash
+metaaichat auth login       # prints a guide, then asks you to paste the cookie
+metaaichat doctor           # validates cookie, page access and access token
+```
+
+The guide:
+
+1. Sign in at <https://www.meta.ai/>.
+2. Press **F12** → **Application** → **Cookies** → `https://www.meta.ai`.
+3. Click `ecto_1_sess` and copy its **Value** (or copy the whole Cookie header).
+4. Paste it when prompted.
+
+Or pass it directly:
 
 ```bash
 metaaichat auth login --cookie "ecto_1_sess=..."
-metaaichat doctor
+metaaichat auth login --cookie-file cookie.txt
 ```
 
 State lives in `~/.config/metaaichat/session.json` (0600).
 
 ## Agent usage
 
-Every command supports `--json`; exit codes: `0` ok · `1` backend · `2` usage ·
-`3` auth/region.
+Every command supports `--json`. Exit codes: `0` ok · `1` backend · `2` usage · `3` auth/region.
 
 ```bash
-# one-shot chat
+# chat
 metaaichat --json chat send "Research the top 5 competitors with sources"
-
-# continue the same thread
 metaaichat --json chat send "now compare pricing" --conversation c.XXXX
 
-# attach photos, videos or files
+# upload photos, videos, PDFs, docs or code
 metaaichat --json chat send "Summarize this PDF" --file report.pdf
 metaaichat --json chat send "Describe this photo" --file photo.jpg
 metaaichat --json chat send "What does this clip show?" --file clip.mp4
 
-# save generated images/videos and code artifacts
+# generate + save
 metaaichat --json chat send "Generate an image of a red panda astronaut" --save-media out/
-metaaichat --json chat send "Build a single-file HTML canvas artifact" --save-media out/
+metaaichat --json chat send "Build a single-file HTML dashboard artifact" --save-media out/
 
 # inspect an existing chat
 metaaichat --json conversations list --remote
@@ -61,7 +95,7 @@ metaaichat --json media save <id> --out out/
 metaaichat capabilities
 ```
 
-Typical `chat send --json` result:
+Response shape:
 
 ```json
 {
@@ -74,27 +108,41 @@ Typical `chat send --json` result:
 }
 ```
 
-Images download to `image_N.webp`, videos to `video_N.mp4`, and code artifacts
-to `artifact_N.<ext>`.
+Images save as `image_N.webp`, videos as `video_N.mp4`, code artifacts as
+`artifact_N.<ext>`.
+
+## Features
+
+| | |
+|---|---|
+| 💬 **Chat** | one-shot or multi-turn (`--conversation`), 3 models |
+| 📎 **Uploads** | images, video, PDF, Office docs, text/code (`--file`, repeatable) |
+| 🖼 **Media out** | generated images/videos downloaded automatically or via `media save` |
+| 🧩 **Artifacts** | embedded code sources extracted to real files |
+| 🔎 **Research** | prompts trigger live web search, page reading, citations |
+| 🤖 **Subagents** | up to 16 parallel subagents inside Meta AI chat |
+| 🕘 **History** | local transcripts + full meta.ai account history |
+| 🧪 **Agent-safe** | `--json`, deterministic exit codes, no interactive prompts |
 
 ## What Meta AI can do
 
-- Python sandbox (no shell/internet/installs inside), workspace files persisted
-  across turns
+- Python sandbox (no shell/internet/installs inside), workspace files persisted across turns
 - Live web research with citations
 - Up to 16 parallel subagents
 - Image generation/editing and ~10s video with audio
 - Previewable HTML artifacts (apps, dashboards, visualizations)
 - Reads PDFs, docs, spreadsheets, code, and images
 
-See [`docs/CAPABILITIES.md`](docs/CAPABILITIES.md). Trigger capabilities with
-normal prompts; use `--file` and `--save-media` to move data in and out.
+See [`docs/CAPABILITIES.md`](docs/CAPABILITIES.md). Trigger with normal prompts;
+use `--file` and `--save-media` to move data in and out.
 
 ## Models
 
-- `muse-spark` — Instant (`think_fast`)
-- `muse-spark-thinking` — Thinking (`think_hard`)
-- `muse-spark-contemplating` — Thinking (`think_hard`)
+| Model | Mode | Best for |
+|---|---|---|
+| `muse-spark` | Instant (`think_fast`) | fast answers, chat |
+| `muse-spark-thinking` | Thinking (`think_hard`) | reasoning, planning |
+| `muse-spark-contemplating` | Thinking (`think_hard`) | deep analysis |
 
 ```bash
 metaaichat chat send "prove it" --model muse-spark-thinking
@@ -107,7 +155,7 @@ metaaichat models list
 metaaichat
 ```
 
-Commands: `/new`, `/use <id>`, `/history`, `/model <name>`, `/help`, `/quit`.
+`/new` · `/use <id>` · `/history` · `/model <name>` · `/help` · `/quit`
 
 ## Other commands
 
@@ -116,7 +164,7 @@ Commands: `/new`, `/use <id>`, `/history`, `/model <name>`, `/help`, `/quit`.
 | `auth login\|status\|logout` | cookie management |
 | `conversations list\|show\|delete [--remote]` | local or Meta AI account history |
 | `media list\|save <id>` | download images/videos, extract code artifacts |
-| `capabilities` | list Meta AI chat capabilities |
+| `capabilities` | what Meta AI can do in chat |
 | `doctor` | check cookie, page access, access token |
 
 ## Tests
@@ -132,6 +180,10 @@ META_AI_LIVE=1 META_AI_COOKIE='ecto_1_sess=...' \
 - Meta AI refuses some hosting/VPN regions; upstream errors are reported verbatim.
 - Cookies and access tokens are credentials — never commit `session.json`.
 - Text, uploads, generated media and artifacts are supported; the built
-  `container://` file itself is referenced by link, while the embedded code
-  sources are extracted locally.
+  `container://` file itself is referenced by link, while embedded code sources
+  are extracted locally.
 - Protocol details: [`docs/PROTOCOL.md`](docs/PROTOCOL.md).
+
+## License
+
+Apache-2.0
