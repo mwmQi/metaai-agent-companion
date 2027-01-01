@@ -31,6 +31,8 @@ from .templates import META_WS_CHAT_TEMPLATE_B64, META_WS_HOME_TEMPLATE_B64
 
 META_HOST = "https://www.meta.ai"
 GRAPHQL_URL = f"{META_HOST}/api/graphql"
+ASR_TOKEN_URL = f"{META_HOST}/api/asr-token"
+SHORTWAVE_URL = "wss://shortwave.meta.ai/v2/transcription"
 
 USER_AGENT = (
     "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) "
@@ -472,6 +474,191 @@ class MetaAiClient:
             elapsed_ms=int((time.time() - started) * 1000),
             media=media,
         )
+
+    # ── Speech-to-text (dictation / "Shortwave") ───────────────────────────
+
+    def fetch_asr_token(self) -> str:
+        """Mint the short-lived ASR token the web app's mic button uses.
+
+        Same signed-in session as the chat token, but a separate endpoint and
+        not tied to a conversation.  Only this token authenticates the
+        transcription socket; the socket itself checks no cookies or Origin.
+        """
+
+        try:
+            response = self.http.get(
+                ASR_TOKEN_URL, headers={"accept": "application/json"}, timeout=self.timeout
+            )
+        except requests.RequestException as exc:
+            raise TransportError(f"Could not reach meta.ai asr-token: {exc}") from exc
+
+        if response.status_code in (401, 403):
+            raise AuthError(
+                f"asr-token returned HTTP {response.status_code} — ecto_1_sess cookie is "
+                "missing, expired or refused for this network."
+            )
+        if response.status_code >= 400:
+            raise TransportError(f"asr-token returned HTTP {response.status_code}")
+
+        try:
+            token = response.json().get("accessToken")
+        except (ValueError, AttributeError):
+            token = None
+        if not token:
+            raise AuthError("asr-token response had no accessToken; paste a fresh cookie.")
+        return token
+
+    async def _ws_transcribe(self, token: str, pcm: bytes, *, chunk_ms: int, pace: bool):
+        """Stream raw PCM to Shortwave and yield partial transcripts.
+
+        Sends the same config dict the web app sends from its mic button, then
+        16 kHz mono audio as fixed-size frames, then the literal end marker.
+        ``pace`` sleeps between frames so the server sees real-time audio, which
+        is how the web app behaves; with ``pace=False`` frames are pushed as
+        fast as the socket accepts them.
+        """
+
+        frame = max(1, chunk_ms) * 32  # 16 kHz * 2 bytes / 1000 ms
+        config = {
+            "accessToken": token,
+            "graphDomain": "abra",
+            "audioEncoding": "audio/raw",
+            "domain": "avocado_c50_dictation_fp4",
+            "enableMultiphrase": True,
+            "uttType": "DICTATION",
+            "puncMode": "EXPLICIT",
+            "enableITN": True,
+            "endpoint": False,
+            "singleSegment": False,
+            "saveAudio": False,
+            "detailed": False,
+        }
+
+        async with websockets.connect(SHORTWAVE_URL, max_size=None) as ws:
+            await ws.send(json.dumps(config))
+
+            events: asyncio.Queue[tuple[str, dict[str, Any]] | None] = asyncio.Queue()
+
+            async def reader() -> None:
+                try:
+                    async for raw in ws:
+                        if not isinstance(raw, str):
+                            continue
+                        try:
+                            event = json.loads(raw)
+                        except ValueError:
+                            continue
+                        kind = event.get("type")
+                        if kind == "preamble":
+                            await events.put(("preamble", event))
+                        elif kind in ("intermediateTranscription", "finalTranscription"):
+                            yield_kind = (
+                                "partial" if kind == "intermediateTranscription" else "final"
+                            )
+                            await events.put((yield_kind, event))
+                except websockets.exceptions.ConnectionClosed:
+                    pass
+                finally:
+                    await events.put(None)
+
+            pump = asyncio.create_task(reader())
+            try:
+                for offset in range(0, len(pcm), frame):
+                    await ws.send(pcm[offset : offset + frame])
+                    if pace:
+                        await asyncio.sleep(chunk_ms / 1000)
+                try:
+                    await ws.send("End of audio")
+                except websockets.exceptions.ConnectionClosed:
+                    pass
+                # Emit whatever already arrived while we were sending, then wait
+                # for the final transcript (server closes the socket afterwards).
+                while True:
+                    try:
+                        item = await asyncio.wait_for(events.get(), timeout=15)
+                    except asyncio.TimeoutError:
+                        break
+                    if item is None:
+                        break
+                    yield item
+                    if item[0] == "final":
+                        break
+            finally:
+                pump.cancel()
+
+    def transcribe(
+        self,
+        audio_path: str,
+        *,
+        chunk_ms: int = 100,
+        pace: bool = False,
+        language: str | None = None,
+    ) -> dict[str, Any]:
+        """Transcribe an audio file with Meta's Shortwave ASR.
+
+        Any input ``ffmpeg`` can decode is accepted (mp3, wav, m4a, ogg, mp4,
+        webm, ...).  Returns ``{"text", "partials", "language", "duration_ms",
+        "elapsed_ms"}``.  ``pace=True`` streams in real time like the mic
+        button; the default pushes frames without sleeping, which is faster and
+        what an agent wants for files.
+        """
+
+        pcm = _decode_pcm16(audio_path)
+        started = time.time()
+        token = self.fetch_asr_token()
+        partials: list[str] = []
+        finals: list[str] = []
+        shortwave_id: str | None = None
+
+        async def collect() -> None:
+            nonlocal shortwave_id
+            async for kind, event in self._ws_transcribe(token, pcm, chunk_ms=chunk_ms, pace=pace):
+                if kind == "preamble":
+                    shortwave_id = event.get("shortwaveId")
+                elif kind == "partial":
+                    partials.append(event.get("transcription", ""))
+                elif kind == "final":
+                    finals.append(event.get("transcription", ""))
+
+        asyncio.run(collect())
+        final_text = finals[-1] if finals else (partials[-1] if partials else "")
+        return {
+            "text": final_text,
+            "partials": partials,
+            "shortwave_id": shortwave_id,
+            "language": language,
+            "duration_ms": (len(pcm) // 2) // 16,  # 16 kHz mono, 2 bytes/sample
+            "elapsed_ms": int((time.time() - started) * 1000),
+        }
+
+
+def _decode_pcm16(audio_path: str) -> bytes:
+    """Decode any audio/video file to raw 16 kHz mono 16-bit PCM via ffmpeg."""
+
+    import shutil
+    import subprocess
+
+    if not shutil.which("ffmpeg"):
+        raise TransportError(
+            "ffmpeg is required to decode audio for transcription; install it first."
+        )
+    try:
+        result = subprocess.run(
+            [
+                "ffmpeg", "-v", "error", "-i", audio_path,
+                "-ac", "1", "-ar", "16000", "-f", "s16le", "-",
+            ],
+            capture_output=True,
+            check=False,
+        )
+    except OSError as exc:
+        raise TransportError(f"could not run ffmpeg: {exc}") from exc
+    if result.returncode != 0 or not result.stdout:
+        detail = result.stderr.decode("utf-8", "replace").strip().splitlines()
+        raise TransportError(
+            "ffmpeg could not decode the audio" + (f": {detail[-1]}" if detail else "")
+        )
+    return result.stdout
 
 
 def _iter_objects(payload: str):

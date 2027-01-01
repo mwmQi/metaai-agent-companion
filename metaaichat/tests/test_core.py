@@ -314,3 +314,80 @@ def test_normalize_cookie_json_and_netscape():
     netscape = "# Netscape HTTP Cookie File\n#HttpOnly_.meta.ai\tTRUE\t/\tTRUE\t0\tecto_1_sess\tnetscapeval\n.meta.ai\tTRUE\t/\tFALSE\t0\tdatr\td1\n"
     header = normalize_cookie(netscape)
     assert "ecto_1_sess=netscapeval" in header and "datr=d1" in header
+
+
+# ── speech-to-text (Shortwave) ──────────────────────────────────────────────
+
+
+def test_decode_pcm16_resamples_to_16k_mono(tmp_path):
+    import shutil
+
+    from metaaichat.transport.backend import _decode_pcm16
+
+    if not shutil.which("ffmpeg"):
+        pytest.skip("ffmpeg not installed")
+    wav = tmp_path / "tone.wav"
+    os.system(f"ffmpeg -v error -y -f lavfi -i sine=frequency=440:duration=1 -ac 2 -ar 44100 {wav}")
+    pcm = _decode_pcm16(str(wav))
+    assert len(pcm) == 16000 * 2  # 1 s of 16 kHz 16-bit mono
+    assert any(pcm)  # not silence
+
+
+def test_decode_pcm16_missing_input_raises(tmp_path):
+    from metaaichat.transport.backend import TransportError, _decode_pcm16
+
+    with pytest.raises(TransportError):
+        _decode_pcm16(str(tmp_path / "nope.wav"))
+
+
+def test_fetch_asr_token_uses_session_and_errors_on_401(monkeypatch):
+    from metaaichat.transport import backend as be
+
+    client = be.MetaAiClient("ecto_1_sess=abc", timeout=5)
+
+    class Resp:
+        def __init__(self, status, payload):
+            self.status_code = status
+            self._payload = payload
+
+        def json(self):
+            return self._payload
+
+    seen = {}
+
+    def fake_get(url, **kwargs):
+        seen["url"] = url
+        return Resp(200, {"accessToken": "ecto1:tok"})
+
+    monkeypatch.setattr(client.http, "get", fake_get)
+    assert client.fetch_asr_token() == "ecto1:tok"
+    assert seen["url"].endswith("/api/asr-token")
+
+    monkeypatch.setattr(client.http, "get", lambda url, **kw: Resp(401, {}))
+    with pytest.raises(be.AuthError):
+        client.fetch_asr_token()
+
+    monkeypatch.setattr(client.http, "get", lambda url, **kw: Resp(200, {}))
+    with pytest.raises(be.AuthError):
+        client.fetch_asr_token()
+
+
+def test_transcribe_aggregates_partials_and_final(monkeypatch):
+    from metaaichat.transport import backend as be
+
+    client = be.MetaAiClient("ecto_1_sess=abc", timeout=5)
+    monkeypatch.setattr(be, "_decode_pcm16", lambda path: b"\x00\x00" * 16000)
+    monkeypatch.setattr(client, "fetch_asr_token", lambda: "ecto1:tok")
+
+    async def fake_stream(token, pcm, *, chunk_ms, pace):
+        yield ("preamble", {"shortwaveId": "sw-1"})
+        yield ("partial", {"transcription": "hello"})
+        yield ("partial", {"transcription": "hello world"})
+        yield ("final", {"transcription": "Hello, world."})
+
+    monkeypatch.setattr(client, "_ws_transcribe", fake_stream)
+    result = client.transcribe("x.wav")
+    assert result["text"] == "Hello, world."
+    assert result["partials"] == ["hello", "hello world"]
+    assert result["shortwave_id"] == "sw-1"
+    assert result["duration_ms"] == 1000

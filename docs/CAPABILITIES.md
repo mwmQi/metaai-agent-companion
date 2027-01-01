@@ -46,6 +46,10 @@ metaaichat chat send "Build a single-file HTML dashboard artifact"
 # collect results
 metaaichat --json chat send "..." --save-media out/
 metaaichat --json media save <conversation-id> --out out/
+
+# speech-to-text via the mic button's engine (separate from chat; needs ffmpeg)
+metaaichat --json transcribe voice_note.mp3
+metaaichat --json transcribe meeting.mp4 --partials
 ```
 
 `metaaichat` itself handles uploads, generated media download, code-artifact

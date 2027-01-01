@@ -42,12 +42,15 @@ metaaichat --json conversations list --remote
 metaaichat --json conversations show <id> --remote
 metaaichat --json media list <id>
 metaaichat --json media save <id> --out out/
+metaaichat --json transcribe voice_note.mp3 [--partials] [--pace]
 metaaichat --json capabilities
 metaaichat doctor
 ```
 
 `--json` returns `{ok, conversation_id, content, media{images,videos,artifacts},
 attachments, elapsed_ms}`. Exit codes: 0 ok · 1 backend · 2 usage · 3 auth/region.
+`transcribe` returns `{ok, audio, text, partials, shortwave_id, duration_ms, elapsed_ms}`
+and needs `ffmpeg` locally (any audio/video it decodes; no conversation involved).
 
 ## What Meta AI can do (trigger with prompts)
 

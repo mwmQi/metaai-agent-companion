@@ -102,6 +102,10 @@ metaaichat --json conversations show <id> --remote
 metaaichat --json media list <id>
 metaaichat --json media save <id> --out out/
 
+# speech-to-text (the mic button's engine) — any audio/video ffmpeg decodes
+metaaichat --json transcribe voice_note.mp3
+metaaichat --json transcribe meeting.mp4 --partials
+
 # what Meta AI can do
 metaaichat capabilities
 ```
@@ -129,6 +133,7 @@ Images save as `image_N.webp`, videos as `video_N.mp4`, code artifacts as
 | 💬 **Chat** | one-shot or multi-turn (`--conversation`), 3 models |
 | 📎 **Uploads** | images, video, PDF, Office docs, text/code (`--file`, repeatable) |
 | 🖼 **Media out** | generated images/videos downloaded automatically or via `media save` |
+| 🎙 **Transcribe** | speech-to-text for any audio/video file via Meta's mic-button engine (`transcribe`) |
 | 🧩 **Artifacts** | embedded code sources extracted to real files |
 | 🔎 **Research** | prompts trigger live web search, page reading, citations |
 | 🤖 **Subagents** | up to 16 parallel subagents inside Meta AI chat |
@@ -175,6 +180,7 @@ metaaichat
 | `auth login\|status\|logout` | cookie management |
 | `conversations list\|show\|delete [--remote]` | local or Meta AI account history |
 | `media list\|save <id>` | download images/videos, extract code artifacts |
+| `transcribe <audio>` | speech-to-text for audio/video files (mic-button engine; needs ffmpeg) |
 | `capabilities` | what Meta AI can do in chat |
 | `doctor` | check cookie, page access, access token |
 

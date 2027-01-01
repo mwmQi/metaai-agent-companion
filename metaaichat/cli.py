@@ -600,6 +600,53 @@ def media_save(ctx: click.Context, conversation_id: str, out_dir: str) -> None:
             click.echo("Nothing to download.")
 
 
+# ── transcribe ──────────────────────────────────────────────────────────────
+
+@cli.command("transcribe")
+@click.argument("audio", type=click.Path(exists=True, dir_okay=False))
+@click.option("--language", default=None, help="Hint for the transcript's language tag (informational).")
+@click.option("--partials", is_flag=True, help="Include every streaming partial transcript in the output.")
+@click.option("--pace", is_flag=True, help="Stream in real time like the mic button (slower; default pushes frames as fast as possible).")
+@click.option("--chunk-ms", default=100, show_default=True, help="Audio frame size sent per socket message.")
+@click.pass_context
+def transcribe_cmd(
+    ctx: click.Context,
+    audio: str,
+    language: str | None,
+    partials: bool,
+    pace: bool,
+    chunk_ms: int,
+) -> None:
+    """Transcribe an audio or video file with Meta AI's speech-to-text (mic button engine).
+
+    Needs ffmpeg. Any format it decodes works: mp3, wav, m4a, ogg, mp4, webm.
+    """
+
+    as_json = ctx.obj["json"]
+    state = load_state(ctx.obj["state_dir"])
+    try:
+        client = _remote_client(state)
+        result = client.transcribe(
+            audio, chunk_ms=chunk_ms, pace=pace, language=language
+        )
+    except ValueError as exc:
+        _die(as_json, str(exc), EXIT_USAGE, "usage")
+    except Exception as exc:  # noqa: BLE001
+        _fail_backend(as_json, exc)
+
+    payload = {"ok": True, "audio": audio, **result}
+    if not partials:
+        payload.pop("partials", None)
+    if as_json:
+        _emit(True, payload)
+    else:
+        click.echo(result["text"])
+        click.echo(
+            f"\n[{result['duration_ms'] / 1000:.1f}s audio · {result['elapsed_ms']} ms]",
+            err=True,
+        )
+
+
 
 
 # ── capabilities ─────────────────────────────────────────────────────────────
@@ -625,7 +672,7 @@ CAPABILITIES = {
     ],
     "limits": "Generative video clips are up to about 10s each (longer MVs are assembled from multiple clips); exact voice preservation is done by editing/muxing the original audio in code, not by regenerating singing; no shell/internet/package installs inside the Python sandbox.",
     "discovery": "This list is not exhaustive — ask Meta AI about capabilities for a specific task: metaaichat --json chat send \"List the capabilities and tools you would use for: <task>\"",
-    "metaaichat_support": "Attach files/images/video with --file; download generated images/videos and code artifacts with --save-media or media save; continue threads with --conversation; history via conversations --remote.",
+    "metaaichat_support": "Attach files/images/video with --file; download generated images/videos and code artifacts with --save-media or media save; transcribe audio/video files with `transcribe`; continue threads with --conversation; history via conversations --remote.",
 }
 
 
